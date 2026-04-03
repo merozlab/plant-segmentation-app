@@ -25,3 +25,10 @@ demo/backend/server/test.ipynb
 venv/**
 venv/bin/*
 venv/lib/*
+
+.env
+
+# Large files
+*.mp4
+checkpoints/
+demo/data/

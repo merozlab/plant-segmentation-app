@@ -1,81 +1,79 @@
+# syntax=docker/dockerfile:1
 ARG BASE_IMAGE=pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime
-
-ARG MODEL_SIZE=base_plus
 
 FROM ${BASE_IMAGE}
 
+# Install uv from official image
+COPY --from=ghcr.io/astral-sh/uv:0.11.3 /uv /uvx /bin/
+
+# uv configuration — install into system Python, compile bytecode, use copy mode for cache mounts
+ENV UV_SYSTEM_PYTHON=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never
+
 # Gunicorn environment variables
-ENV GUNICORN_WORKERS=1
-ENV GUNICORN_THREADS=2
-ENV GUNICORN_PORT=5000
+ENV GUNICORN_WORKERS=1 \
+    GUNICORN_THREADS=2 \
+    GUNICORN_PORT=5000
 
-# SAM 2 environment variables
-ENV APP_ROOT=/opt/sam2
-ENV PYTHONUNBUFFERED=1
-ENV MODEL_SIZE=${MODEL_SIZE}
+# SAM 3 environment variables
+ENV APP_ROOT=/opt/sam3 \
+    PYTHONUNBUFFERED=1
 
-# Install system requirements
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg \
-    libavutil-dev \
-    libavcodec-dev \
-    libavformat-dev \
-    libswscale-dev \
-    pkg-config \
-    build-essential \
-    libffi-dev
+# Static ffmpeg — no apt-get needed
+COPY --from=mwader/static-ffmpeg:8.1 /ffmpeg /usr/local/bin/
+COPY --from=mwader/static-ffmpeg:8.1 /ffprobe /usr/local/bin/
 
-COPY setup.py .
-COPY README.md .
+# Install SAM3 from its own pyproject.toml (the sam3 Python package is at sam3/sam3/)
+COPY sam3 ./sam3
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install ./sam3
 
-RUN pip install --upgrade pip setuptools
+# Install demo requirements (our setup.py extras + additional deps)
+COPY setup.py README.md ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install . && \
+    uv pip install \
+    einops \
+    opencv-python-headless \
+    psutil \
+    Flask">=3.0.3" \
+    Flask-Cors">=5.0.0" \
+    gunicorn">=23.0.0" \
+    strawberry-graphql">=0.243.0" \
+    av">=13.0.0" \
+    eva-decord">=0.6.1" \
+    imagesize">=1.4.1" \
+    dataclasses-json">=0.6.7" \
+    pycocotools">=2.0.8"
 
-# Copy SAM 2 source code first (needed for CUDA extension build)
-COPY sam2 ./sam2
-
-# Install SAM2 with CUDA extensions (PyTorch is already available in base image)
-ENV SAM2_BUILD_CUDA=1
-RUN pip install -e .
-RUN python setup.py build_ext
-
-# Step 4: Install additional demo requirements (avoiding duplicates with SAM2 setup.py)
-RUN pip install \
-    # Web server and API
-    Flask>=3.0.3 \
-    Flask-Cors>=5.0.0 \
-    gunicorn>=23.0.0 \
-    strawberry-graphql>=0.243.0 \
-    # Video processing (not in SAM2)
-    av>=13.0.0 \
-    eva-decord>=0.6.1 \
-    imagesize>=1.4.1 \
-    dataclasses-json>=0.6.7 \ 
-    pycocotools>=2.0.8 
-
-# https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite/issues/69#issuecomment-1826764707
-# Check if ffmpeg exists before removing it and create symlink
-RUN if [ -f /opt/conda/bin/ffmpeg ]; then rm /opt/conda/bin/ffmpeg; fi && ln -sf /bin/ffmpeg /opt/conda/bin/ffmpeg
-
-# Make app directory. This directory will host all files required for the
-# backend and SAM 2 inference files.
+# Copy backend server files
 RUN mkdir -p ${APP_ROOT}/server
-
-# Copy backend server files for inference service
 COPY demo/backend/server/app_conf.py ${APP_ROOT}/server/
 COPY demo/backend/server/resolution_config.py ${APP_ROOT}/server/
 COPY demo/backend/server/data ${APP_ROOT}/server/data
 COPY demo/backend/server/inference ${APP_ROOT}/server/inference
 COPY demo/backend/server/inference_app.py ${APP_ROOT}/server/
 
-# Download SAM 2.1 checkpoints
-ADD https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt ${APP_ROOT}/checkpoints/sam2.1_hiera_tiny.pt
-ADD https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_small.pt ${APP_ROOT}/checkpoints/sam2.1_hiera_small.pt
-ADD https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_base_plus.pt ${APP_ROOT}/checkpoints/sam2.1_hiera_base_plus.pt
-ADD https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_large.pt ${APP_ROOT}/checkpoints/sam2.1_hiera_large.pt
+# Checkpoint download — skip by default when using docker-compose (mounts ./checkpoints)
+# To bake into image: --build-arg DOWNLOAD_CKPT=1 --build-arg HF_TOKEN=hf_...
+ARG DOWNLOAD_CKPT=0
+ARG HF_TOKEN=""
+RUN mkdir -p ${APP_ROOT}/checkpoints && \
+    if [ "${DOWNLOAD_CKPT}" = "1" ]; then \
+        python -c "\
+from huggingface_hub import hf_hub_download; \
+import os; \
+token = os.environ.get('HF_TOKEN') or None; \
+hf_hub_download('facebook/sam3.1', 'sam3.1_multiplex.pt', local_dir=os.environ['APP_ROOT'] + '/checkpoints', token=token); \
+hf_hub_download('facebook/sam3.1', 'config.json', local_dir=os.environ['APP_ROOT'] + '/checkpoints', token=token)"; \
+    else \
+        echo "Skipping checkpoint download. Mount at ${APP_ROOT}/checkpoints/"; \
+    fi
 
 WORKDIR ${APP_ROOT}/server
 
-# https://pythonspeed.com/articles/gunicorn-in-docker/
 CMD gunicorn --worker-tmp-dir /dev/shm \
     --worker-class gthread inference_app:app \
     --log-level info \

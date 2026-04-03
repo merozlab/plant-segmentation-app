@@ -43,8 +43,7 @@ from app_conf import (
     IS_LOCAL_DEPLOYMENT,
     MODEL_RESOLUTION,
 )
-from resolution_config import get_all_model_info, get_default_resolution
-from app_conf import MODEL_SIZE
+from resolution_config import get_all_model_info
 from flask import Flask, make_response, request, Response, send_from_directory
 from flask_cors import CORS
 
@@ -57,26 +56,8 @@ cors = CORS(app, supports_credentials=True)
 
 
 def get_current_resolution() -> int:
-    """Get the current resolution setting, falling back to default if not set."""
-    try:
-        # Try to get resolution from inference API first
-        response = requests.get(f"{INFERENCE_API_URL}/gpu_info", timeout=5)
-        if response.status_code == 200:
-            data = response.json()
-            # Check if there's a current resolution in the response
-            if 'current_resolution' in data:
-                return data['current_resolution']
-            
-        # If that fails, try app_conf MODEL_RESOLUTION
-        import app_conf
-        if hasattr(app_conf, 'MODEL_RESOLUTION') and app_conf.MODEL_RESOLUTION is not None:
-            return app_conf.MODEL_RESOLUTION
-            
-    except Exception as e:
-        logger.warning(f"Failed to get current resolution from inference API: {e}")
-    
-    # Fall back to default resolution
-    return get_default_resolution(MODEL_SIZE)
+    """SAM3 uses a fixed 1008px internal resolution."""
+    return 1008
 
 
 @app.route("/healthy")

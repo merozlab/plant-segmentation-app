@@ -13,7 +13,7 @@ services:
       "
 
   frontend:
-    image: sam2/frontend
+    image: sam3/frontend
     build:
       context: ./demo/frontend
       dockerfile: frontend.Dockerfile
@@ -21,18 +21,21 @@ services:
       - 7262:80
 
   inference:
-    image: sam2/inference
+    image: sam3/inference
     build:
       context: .
       dockerfile: inference.Dockerfile
+      args:
+        DOWNLOAD_CKPT: 0
     ports:
       - 7263:5000
     volumes:
       - ./demo/data/:/data/:rw
       - /mnt/c/Users/Public/sap_upload:/data/local_folders:rw
+      - ./checkpoints:/opt/sam3/checkpoints:ro
     environment:
       - SERVER_ENVIRONMENT=DEV
-      - MODEL_SIZE=base_plus
+      - MODEL_SIZE=sam3
       - GUNICORN_WORKERS=1
       # Inference API needs to have at least 2 threads to handle an incoming
       # parallel cancel propagation request
@@ -50,7 +53,7 @@ services:
               capabilities: [ gpu ]
 
   video:
-    image: sam2/video
+    image: sam3/video
     build:
       context: .
       dockerfile: video.Dockerfile

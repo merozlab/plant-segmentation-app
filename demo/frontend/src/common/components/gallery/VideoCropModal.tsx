@@ -13,17 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { uploadConfirmationModalAtom, sessionAtom, uploadingStateAtom, frameIndexAtom, uploadedVideoDataAtom, originalUploadedVideoDataAtom, currentResolutionAtom, selectedPresetAtom } from '@/demo/atoms';
+import { uploadConfirmationModalAtom, sessionAtom, uploadingStateAtom, frameIndexAtom, uploadedVideoDataAtom, originalUploadedVideoDataAtom } from '@/demo/atoms';
 import { spacing } from '@/theme/tokens.stylex';
 import { Close, ReflectHorizontal, ReflectVertical } from '@carbon/icons-react';
 import stylex from '@stylexjs/stylex';
-import { useAtom, useSetAtom, useAtomValue } from 'jotai';
+import { useAtom, useSetAtom } from 'jotai';
 import { Modal, Button } from 'react-daisyui';
 import { useNavigate } from 'react-router-dom';
 import { useRef, useEffect, useState, useCallback } from 'react';
 import ReactCrop, { Crop, PixelCrop } from 'react-image-crop';
 import PrimaryCTAButton from '@/common/components/button/PrimaryCTAButton';
-import {INFERENCE_API_ENDPOINT, VIDEO_API_ENDPOINT} from '@/demo/DemoConfig';
 import 'react-image-crop/dist/ReactCrop.css';
 // Function to convert dimensions to even numbers and validate
 const makeEvenDimensions = (croppedAreaPixels: any, videoData?: any) => {
@@ -145,7 +144,8 @@ const cropVideoOnBackend = async (
 };
 
 // Function to process video with crop and flip data using backend
-const processVideoWithCrop = async (videoData: any, cropSettings: any, currentResolution: number) => {
+// SAM3 handles resolution internally (1008px) — no client-side resize needed
+const processVideoWithCrop = async (videoData: any, cropSettings: any) => {
   try {
     // Convert crop dimensions to even numbers and validate
     const evenCroppedAreaPixels = makeEvenDimensions(
@@ -153,11 +153,7 @@ const processVideoWithCrop = async (videoData: any, cropSettings: any, currentRe
       videoData,
     );
 
-    // Check if video needs resizing (exceeds current resolution)
-    // even if no explicit crop was made
-    const needsResize = videoData.width > currentResolution || videoData.height > currentResolution;
-
-    // If no changes were made (default crop, no flip) AND video doesn't need resizing, return original video
+    // If no changes were made (default crop, no flip), return original video
     const isDefaultCrop =
       !evenCroppedAreaPixels &&
       !cropSettings.flipHorizontal &&
@@ -167,21 +163,20 @@ const processVideoWithCrop = async (videoData: any, cropSettings: any, currentRe
       cropSettings.crop.width === 100 &&
       cropSettings.crop.height === 100;
 
-    if (isDefaultCrop && !needsResize) {
+    if (isDefaultCrop) {
       return videoData;
     }
 
-    // Process the video if there's crop, flip, OR resize needed
+    // Process the video if there's crop or flip
     if (
       evenCroppedAreaPixels ||
       cropSettings.flipHorizontal ||
-      cropSettings.flipVertical ||
-      needsResize
+      cropSettings.flipVertical
     ) {
       const croppedVideoPath = await cropVideoOnBackend(
         videoData.path,
         {
-          croppedAreaPixels: evenCroppedAreaPixels, // Can be null for flip-only or resize-only operations
+          croppedAreaPixels: evenCroppedAreaPixels,
           flipHorizontal: cropSettings.flipHorizontal,
           flipVertical: cropSettings.flipVertical,
         },
@@ -192,7 +187,7 @@ const processVideoWithCrop = async (videoData: any, cropSettings: any, currentRe
       return {
         ...videoData,
         path: croppedVideoPath,
-        url: `http://localhost:7263${croppedVideoPath}`, // Update URL for frontend display
+        url: `http://localhost:7263${croppedVideoPath}`,
         isCropped: true,
       };
     }
@@ -201,7 +196,6 @@ const processVideoWithCrop = async (videoData: any, cropSettings: any, currentRe
     return videoData;
   } catch (error) {
     console.error('Error processing video with crop:', error);
-    // Re-throw the error so it can be caught by handleContinue
     throw error;
   }
 };
@@ -275,16 +269,6 @@ const styles = stylex.create({
     color: '#fff',
     lineHeight: 1.5,
   },
-  warningText: {
-    backgroundColor: 'rgba(59, 130, 246, 0.1)',
-    border: '1px solid rgba(59, 130, 246, 0.3)',
-    borderRadius: 8,
-    padding: spacing[3],
-    marginBottom: spacing[4],
-    fontSize: '0.85rem',
-    color: '#93c5fd',
-    lineHeight: 1.5,
-  },
 });
 
 type Props = {};
@@ -318,91 +302,33 @@ export default function VideoCropModal({}: Props) {
   const [isReuploading, setIsReuploading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [instructionDismissed, setInstructionDismissed] = useState(false);
-  const [warningDismissed, setWarningDismissed] = useState(false);
-
-  // Resolution state
-  const [currentResolution, setCurrentResolution] =
-    useAtom(currentResolutionAtom);
-
-  // Preset state
-  const selectedPreset = useAtomValue(selectedPresetAtom);
-  const [presetMaxFrames, setPresetMaxFrames] = useState<number | null>(null);
-  const [presetName, setPresetName] = useState<string>('');
-
-  // Fetch current resolution and preset info from backend when component mounts and when modal opens
-  useEffect(() => {
-    const fetchCurrentResolution = async () => {
-      try {
-        const response = await fetch(
-          `${VIDEO_API_ENDPOINT}/current_resolution`,
-        );
-        if (response.ok) {
-          const data = await response.json();
-          setCurrentResolution(data.resolution);
-        }
-      } catch (error) {
-        console.error('Failed to fetch current resolution:', error);
-      }
-    };
-
-    const fetchPresetInfo = async () => {
-      try {
-        const response = await fetch(`${INFERENCE_API_ENDPOINT}/presets`);
-        if (response.ok) {
-          const presets = await response.json();
-          const currentPreset = presets[selectedPreset];
-          if (currentPreset) {
-            setPresetMaxFrames(currentPreset.estimated_max_frames || null);
-            setPresetName(currentPreset.name || '');
-          }
-        }
-      } catch (error) {
-        console.error('Failed to fetch preset info:', error);
-      }
-    };
-
-    // Fetch on mount and when modal opens
-    if (isOpen) {
-      fetchCurrentResolution();
-      fetchPresetInfo();
-    }
-  }, [setCurrentResolution, isOpen, selectedPreset]);
 
   const onCropComplete = useCallback(
     (crop: PixelCrop, percentCrop: Crop) => {
       // Calculate crop coordinates relative to original video dimensions
-      // The crop coordinates should be based on the actual pixel coordinates from react-image-crop
       if (modalVideoData) {
-        // Use the pixel crop directly - it's already calculated relative to the current display
-        // We need to scale it to match the original video dimensions
         const videoElement = document.querySelector('video');
         if (videoElement) {
           const displayWidth = videoElement.clientWidth;
           const displayHeight = videoElement.clientHeight;
 
-          // Calculate scale factors from displayed size to original video size
           const scaleX = modalVideoData.width / displayWidth;
           const scaleY = modalVideoData.height / displayHeight;
 
-          // Calculate scaled crop with proper boundary clamping
           let scaledX = Math.floor(crop.x * scaleX);
           let scaledY = Math.floor(crop.y * scaleY);
           let scaledWidth = Math.round(crop.width * scaleX);
           let scaledHeight = Math.round(crop.height * scaleY);
 
-          // Ensure crop coordinates don't exceed video boundaries
-          // Clamp position to valid range
           scaledX = Math.max(0, Math.min(scaledX, modalVideoData.width - 1));
           scaledY = Math.max(0, Math.min(scaledY, modalVideoData.height - 1));
 
-          // Clamp dimensions to fit within video boundaries from current position
           scaledWidth = Math.min(scaledWidth, modalVideoData.width - scaledX);
           scaledHeight = Math.min(
             scaledHeight,
             modalVideoData.height - scaledY,
           );
 
-          // Ensure minimum dimensions
           scaledWidth = Math.max(2, scaledWidth);
           scaledHeight = Math.max(2, scaledHeight);
 
@@ -416,7 +342,6 @@ export default function VideoCropModal({}: Props) {
 
           setCompletedCrop(scaledCrop);
         } else {
-          // Fallback to percentage-based calculation with boundary clamping
           let fallbackX = Math.floor(
             (percentCrop.x / 100) * modalVideoData.width,
           );
@@ -430,7 +355,6 @@ export default function VideoCropModal({}: Props) {
             (percentCrop.height / 100) * modalVideoData.height,
           );
 
-          // Apply boundary clamping for fallback calculation
           fallbackX = Math.max(
             0,
             Math.min(fallbackX, modalVideoData.width - 1),
@@ -466,49 +390,22 @@ export default function VideoCropModal({}: Props) {
     [modalVideoData],
   );
 
-  // Calculate if crop will be resized and determine indicator color
+  // Calculate crop dimensions for indicator
   const getCropIndicatorInfo = useCallback(() => {
     let width, height;
 
     if (!completedCrop && modalVideoData) {
-      // If no crop is set, use full video dimensions
       width = modalVideoData.width;
       height = modalVideoData.height;
     } else if (completedCrop) {
-      // Use the completed crop dimensions (these are already in original video coordinates)
       width = completedCrop.width;
       height = completedCrop.height;
     } else {
-      return {
-        width: 0,
-        height: 0,
-        willResize: false,
-        color: '#fff',
-        resizedWidth: 0,
-        resizedHeight: 0,
-      };
+      return { width: 0, height: 0 };
     }
 
-    const willResize =
-      width > currentResolution || height > currentResolution;
-    const color = willResize ? '#ff4444' : '#44ff44';
-
-    // Calculate resized dimensions using aspect ratio preserving resize to fit within current resolution
-    let resizedWidth = width;
-    let resizedHeight = height;
-
-    if (willResize) {
-      // Calculate scale factor to fit within current resolution while preserving aspect ratio
-      const scaleX = currentResolution / width;
-      const scaleY = currentResolution / height;
-      const scale = Math.min(scaleX, scaleY); // Use the smaller scale to ensure it fits
-
-      resizedWidth = Math.max(2, Math.round((width * scale) / 2) * 2);
-      resizedHeight = Math.max(2, Math.round((height * scale) / 2) * 2);
-    }
-
-    return {width, height, willResize, color, resizedWidth, resizedHeight};
-  }, [completedCrop, modalVideoData, currentResolution]);
+    return { width, height };
+  }, [completedCrop, modalVideoData]);
 
   const cropInfo = getCropIndicatorInfo();
 
@@ -533,14 +430,13 @@ export default function VideoCropModal({}: Props) {
       setFlipHorizontal(false);
       setFlipVertical(false);
       setIsReuploading(false);
-      setErrorMessage(null); // Clear any previous error messages
+      setErrorMessage(null);
     }
   }, [isOpen]);
 
   // Reopen modal when new video data is available during reupload
   useEffect(() => {
     if (videoData && isReuploading) {
-      // Reopen the modal with the new video
       setIsOpen(true);
       setIsReuploading(false);
       setUploadingState('default');
@@ -549,47 +445,40 @@ export default function VideoCropModal({}: Props) {
 
   const handleClose = () => {
     setIsOpen(false);
-    // Reset uploading state when modal is closed
     setUploadingState('default');
   };
 
   const handleReupload = () => {
-    // Set reuploading state first
     setIsReuploading(true);
     setUploadingState('uploading');
 
-    // Trigger file input click to open file chooser
     const fileInput = document.querySelector(
       'input[type="file"]',
     ) as HTMLInputElement;
     if (fileInput) {
       fileInput.click();
 
-      // Close modal after a short delay to allow file chooser to open
       setTimeout(() => {
         setIsOpen(false);
       }, 100);
     }
   };
 
-  // Function to handle horizontal flip without adjusting crop
   const handleFlipHorizontal = useCallback(() => {
     setFlipHorizontal(!flipHorizontal);
   }, [flipHorizontal]);
 
-  // Function to handle vertical flip without adjusting crop
   const handleFlipVertical = useCallback(() => {
     setFlipVertical(!flipVertical);
   }, [flipVertical]);
 
   const handleContinue = async () => {
-    setErrorMessage(null); // Clear any previous errors
+    setErrorMessage(null);
 
     if (modalVideoData) {
       setUploadingState('uploading');
 
       try {
-        // Process the video with crop and flip data
         const processedVideoData = await processVideoWithCrop(
           modalVideoData,
           {
@@ -598,15 +487,12 @@ export default function VideoCropModal({}: Props) {
             flipVertical,
             croppedAreaPixels: completedCrop,
           },
-          currentResolution
         );
 
-        // Store the original video if this is the first time
         if (!originalVideoData) {
           setOriginalVideoData(modalVideoData);
         }
 
-        // Close modal and navigate on success
         setIsOpen(false);
         navigate(
           {pathname: location.pathname, search: location.search},
@@ -619,10 +505,8 @@ export default function VideoCropModal({}: Props) {
         console.error('Error processing video:', error);
         setUploadingState('default');
 
-        // Show error message in modal instead of closing it
         if (error instanceof Error) {
           setErrorMessage(error.message);
-          console.error('Detailed crop error:', error.message);
         } else {
           setErrorMessage('An unknown error occurred during video processing');
         }
@@ -672,23 +556,6 @@ export default function VideoCropModal({}: Props) {
               </div>
             )}
 
-            {/* Frame limit warning */}
-            {presetMaxFrames !== null && !warningDismissed && (
-              <div {...stylex.props(styles.warningText)} className="relative pr-8">
-                <button
-                  onClick={() => setWarningDismissed(true)}
-                  className="absolute top-3 right-3 text-blue-200/60 hover:text-blue-200 transition-colors">
-                  ✕
-                </button>
-                <strong>Frame Limit ({presetName}):</strong> Your current
-                preset can process up to{' '}
-                <strong>~{presetMaxFrames} frames</strong> based on available
-                system memory. If your video exceeds this limit, you may need to
-                trim it or switch to a lower resolution preset (Fast) for
-                longer videos.
-              </div>
-            )}
-
             {/* Error message display */}
             {errorMessage && (
               <div className="mb-4 p-3 bg-red-900/50 border border-red-500 rounded-lg relative">
@@ -733,21 +600,8 @@ export default function VideoCropModal({}: Props) {
                 {/* Crop size indicator */}
                 <div
                   {...stylex.props(styles.cropIndicator)}
-                  style={{color: cropInfo.color}}>
-                  <div>
-                    {cropInfo.width}×{cropInfo.height}px
-                  </div>
-                  {cropInfo.willResize && (
-                    <div
-                      style={{
-                        fontSize: '0.75rem',
-                        marginTop: '2px',
-                        opacity: 0.9,
-                      }}>
-                      Will be resized to {cropInfo.resizedWidth}×
-                      {cropInfo.resizedHeight}px
-                    </div>
-                  )}
+                  style={{color: '#fff'}}>
+                  {cropInfo.width}×{cropInfo.height}px
                 </div>
               </div>
             )}

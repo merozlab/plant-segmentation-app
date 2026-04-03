@@ -9,18 +9,19 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-APP_ROOT = os.getenv("APP_ROOT", "/opt/sam2")
+APP_ROOT = os.getenv("APP_ROOT", "/opt/sam3")
 
 API_URL = os.getenv("API_URL", "http://localhost:7263")
 
-MODEL_SIZE = os.getenv("MODEL_SIZE", "base_plus")  # Default to base_plus for good balance of speed and accuracy
-MODEL_RESOLUTION = int(os.getenv("MODEL_RESOLUTION", "1536")) if os.getenv("MODEL_RESOLUTION") else 1536  # Default to 1536px for base_plus (balanced preset)
+# SAM3 has a single model — MODEL_SIZE kept for backward compatibility
+MODEL_SIZE = "sam3"
+MODEL_RESOLUTION = 1008  # SAM3 fixed internal resolution
 
 # Feature flags
 # Set to "true" for local development, "false" for production
 IS_LOCAL_DEPLOYMENT = os.getenv("IS_LOCAL_DEPLOYMENT", "true").lower() == "true"
 
-logger.info(f"using model size {MODEL_SIZE}")
+logger.info(f"using model: SAM 3.1 (848M params, {MODEL_RESOLUTION}px)")
 logger.info(f"local deployment mode: {IS_LOCAL_DEPLOYMENT}")
 
 FFMPEG_NUM_THREADS = int(os.getenv("FFMPEG_NUM_THREADS", "1"))

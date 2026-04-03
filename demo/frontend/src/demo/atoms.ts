@@ -269,13 +269,3 @@ export const isLengthScaleSetAtom = atom<boolean>(false);
 
 export const erodeBorderAtom = atom<boolean>(true);
 
-// #####################
-// Resolution Settings
-// #####################
-
-export const currentResolutionAtom = atom<number>(1536);
-export const selectedModelAtom = atom<string>('base_plus');
-export const selectedResolutionAtom = atom<number>(1536);
-export const updateStatusAtom = atom<string>('');
-export const selectedPresetAtom = atom<string>('balanced');
-export const usePresetsAtom = atom<boolean>(true);

@@ -1,4 +1,4 @@
-# filepath: /home/yasmine/alex/plant-segmentation-app/demo/backend/server/inference_app.py
+# filepath: /home/jazz/alex/plant-segmentation-app/demo/backend/server/inference_app.py
 # Copyright (c) Meta Platforms, Inc. and affiliates.
 # All rights reserved.
 # This source code is licensed under the license found in the
@@ -118,37 +118,28 @@ def propagate_in_video() -> Response:
 
 @app.route("/gpu_info", methods=["GET"])
 def gpu_info() -> Response:
-    """Return GPU memory information and estimated frame capacity for each model size"""
+    """Return GPU memory information and estimated frame capacity for SAM3."""
     try:
         import torch
+        from resolution_config import get_model_info
+
+        sam3_info = get_model_info()
 
         if not torch.cuda.is_available():
-            # Import resolution config for fallback data
-            from resolution_config import get_model_info
-            
-            fallback_estimates = {}
-            fallback_data = {
-                "tiny": {"max_frames": 800, "memory_per_frame": "~2MB"},
-                "small": {"max_frames": 650, "memory_per_frame": "~3MB"},
-                "base_plus": {"max_frames": 500, "memory_per_frame": "~4MB"},
-                "large": {"max_frames": 300, "memory_per_frame": "~6MB"},
-            }
-            
-            for model, estimates in fallback_data.items():
-                model_info = get_model_info(model)
-                fallback_estimates[model] = {
-                    **estimates,
-                    "resolutions": model_info["resolutions"],
-                    "default_resolution": model_info["default_resolution"],
-                    "description": model_info["description"],
-                }
-            
             return make_response(
                 {
                     "gpu_available": False,
                     "total_memory": 0,
-                    "model_estimates": fallback_estimates,
-                    "current_resolution": app_conf.MODEL_RESOLUTION if app_conf.MODEL_RESOLUTION is not None else get_default_resolution(app_conf.MODEL_SIZE),
+                    "model_estimates": {
+                        "sam3": {
+                            "max_frames": 500,
+                            "memory_per_frame": "~4MB",
+                            "resolutions": sam3_info["resolutions"],
+                            "default_resolution": sam3_info["default_resolution"],
+                            "description": sam3_info["description"],
+                        }
+                    },
+                    "current_resolution": 1008,
                 },
                 200,
             )
@@ -159,39 +150,22 @@ def gpu_info() -> Response:
         reserved_memory = torch.cuda.memory_reserved(0)
         available_memory = total_memory - reserved_memory
 
-        # Estimate frame capacity based on empirical data
-        # These are rough estimates based on typical SAM2 memory usage patterns
-        base_memory_overhead = 2 * 1024**3  # 2GB base model overhead
+        # Memory per frame estimate for SAM3 (848M params)
+        mem_per_frame = 4 * 1024**2  # ~4MB per frame
 
-        # Memory per frame estimates (in bytes) for each model
-        memory_per_frame = {
-            "tiny": 1.5 * 1024**2,  # ~1.5MB per frame
-            "small": 2.5 * 1024**2,  # ~2.5MB per frame
-            "base_plus": 4 * 1024**2,  # ~4MB per frame
-            "large": 6 * 1024**2,  # ~6MB per frame
-        }
+        base_memory_overhead = 3 * 1024**3  # 3GB base model overhead for SAM3's 848M params
+        usable_memory = max(0, available_memory - base_memory_overhead - (512 * 1024**2))
+        estimated_frames = max(0, int(usable_memory / mem_per_frame))
 
-        # Import resolution config
-        from resolution_config import get_model_info
-        
-        model_estimates = {}
-        for model, mem_per_frame in memory_per_frame.items():
-            # Calculate usable memory (total - model overhead - buffer)
-            usable_memory = max(
-                0, available_memory - base_memory_overhead - (512 * 1024**2)
-            )  # 512MB buffer
-            estimated_frames = max(0, int(usable_memory / mem_per_frame))
-            
-            # Get resolution info from config
-            model_info = get_model_info(model)
-
-            model_estimates[model] = {
+        model_estimates = {
+            "sam3": {
                 "max_frames": estimated_frames,
-                "memory_per_frame": f"~{mem_per_frame / (1024**2):.1f}MB",
-                "resolutions": model_info["resolutions"],
-                "default_resolution": model_info["default_resolution"],
-                "description": model_info["description"],
+                "memory_per_frame": "~4.0MB",
+                "resolutions": sam3_info["resolutions"],
+                "default_resolution": sam3_info["default_resolution"],
+                "description": sam3_info["description"],
             }
+        }
 
         return make_response(
             {
@@ -201,38 +175,29 @@ def gpu_info() -> Response:
                 "reserved_memory": reserved_memory,
                 "available_memory": available_memory,
                 "model_estimates": model_estimates,
-                "current_resolution": app_conf.MODEL_RESOLUTION if app_conf.MODEL_RESOLUTION is not None else get_default_resolution(app_conf.MODEL_SIZE),
+                "current_resolution": 1008,
             },
             200,
         )
 
     except Exception as e:
-        # Import resolution config for error fallback
         from resolution_config import get_model_info
-        
-        error_estimates = {}
-        error_data = {
-            "tiny": {"max_frames": 800, "memory_per_frame": "~1.5MB"},
-            "small": {"max_frames": 650, "memory_per_frame": "~2.5MB"},
-            "base_plus": {"max_frames": 500, "memory_per_frame": "~4MB"},
-            "large": {"max_frames": 300, "memory_per_frame": "~6MB"},
-        }
-        
-        for model, estimates in error_data.items():
-            model_info = get_model_info(model)
-            error_estimates[model] = {
-                **estimates,
-                "resolutions": model_info["resolutions"],
-                "default_resolution": model_info["default_resolution"],
-                "description": model_info["description"],
-            }
-        
+        sam3_info = get_model_info()
+
         return make_response(
             {
                 "error": str(e),
                 "gpu_available": False,
-                "model_estimates": error_estimates,
-                "current_resolution": app_conf.MODEL_RESOLUTION if app_conf.MODEL_RESOLUTION is not None else get_default_resolution(app_conf.MODEL_SIZE),
+                "model_estimates": {
+                    "sam3": {
+                        "max_frames": 500,
+                        "memory_per_frame": "~4MB",
+                        "resolutions": sam3_info["resolutions"],
+                        "default_resolution": sam3_info["default_resolution"],
+                        "description": sam3_info["description"],
+                    }
+                },
+                "current_resolution": 1008,
             },
             200,
         )
@@ -240,74 +205,29 @@ def gpu_info() -> Response:
 
 @app.route("/set_model_size", methods=["POST"])
 def set_model_size() -> Response:
-    """Change the SAM2 model size and optionally resolution"""
-    try:
-        data = request.json
-        if not data or "model_size" not in data:
-            return make_response({"error": "model_size parameter required"}, 400)
-
-        model_size = data["model_size"]
-        resolution = data.get("resolution")
-        valid_sizes = ["tiny", "small", "base_plus", "large"]
-
-        if model_size not in valid_sizes:
-            return make_response(
-                {"error": f"Invalid model size. Must be one of: {valid_sizes}"}, 400
-            )
-
-        # Validate resolution if provided
-        if resolution is not None:
-            from resolution_config import validate_resolution, get_model_resolutions
-
-            if not validate_resolution(model_size, resolution):
-                valid_resolutions = get_model_resolutions(model_size)
-                return make_response(
-                    {"error": f"Invalid resolution {resolution} for model {model_size}. Valid resolutions: {valid_resolutions}"},
-                    400
-                )
-
-        # Update the model size in app_conf
-        import app_conf
-
-        app_conf.MODEL_SIZE = model_size
-
-        # Update resolution if provided
-        if resolution is not None:
-            app_conf.MODEL_RESOLUTION = resolution
-
-        # Reload the model with new configuration
-        logger.info(f"Reloading model with model_size={model_size}, resolution={resolution}")
-        inference_api.reload_model(model_size=model_size, resolution=resolution)
-
-        response_data = {
+    """SAM3 has a single model — this endpoint is kept for backward compatibility."""
+    return make_response(
+        {
             "status": "success",
-            "model_size": model_size,
-            "message": "Model updated successfully. Please start a new session to use the new model.",
-        }
-
-        if resolution is not None:
-            response_data["resolution"] = resolution
-
-        return make_response(response_data, 200)
-
-    except Exception as e:
-        logger.error(f"Error setting model size: {e}")
-        return make_response({"error": str(e)}, 500)
+            "model_size": "sam3",
+            "message": "SAM3 uses a single model. No change needed.",
+        },
+        200,
+    )
 
 
 @app.route("/presets", methods=["GET"])
 def get_presets() -> Response:
-    """Get all available preset configurations with memory estimates"""
+    """Get all available preset configurations with memory estimates."""
     try:
         from resolution_config import get_all_presets, get_memory_per_frame, get_max_frames
         import psutil
 
         presets = get_all_presets()
 
-        # Get available system memory (same as predictor.py)
+        # Get available system memory
         available_memory_mb = psutil.virtual_memory().available / (1024 ** 2)
 
-        # Calculate estimates for each preset
         for preset_name, config in presets.items():
             model_size = config["model_size"]
             resolution = config["resolution"]
@@ -327,40 +247,14 @@ def get_presets() -> Response:
 
 @app.route("/set_preset", methods=["POST"])
 def set_preset() -> Response:
-    """Set model configuration using a preset"""
-    try:
-        from resolution_config import get_preset_config
-
-        data = request.json
-        preset_name = data.get("preset")
-
-        if not preset_name:
-            return make_response(json.dumps({"error": "preset parameter required"}), 400, {"Content-Type": "application/json"})
-
-        config = get_preset_config(preset_name)
-        if not config:
-            return make_response(json.dumps({"error": f"Invalid preset: {preset_name}"}), 400, {"Content-Type": "application/json"})
-
-        # Update app configuration
-        import app_conf
-        app_conf.MODEL_SIZE = config["model_size"]
-        app_conf.MODEL_RESOLUTION = config["resolution"]
-
-        # Reload the model with new configuration
-        logger.info(f"Reloading model with preset={preset_name}, model_size={config['model_size']}, resolution={config['resolution']}")
-        inference_api.reload_model(model_size=config["model_size"], resolution=config["resolution"])
-
-        return make_response(json.dumps({
-            "status": "success",
-            "preset": preset_name,
-            "model_size": config["model_size"],
-            "resolution": config["resolution"],
-            "message": "Preset applied successfully. Please start a new session to use the new model."
-        }), 200, {"Content-Type": "application/json"})
-
-    except Exception as e:
-        logger.error(f"Error setting preset: {e}")
-        return make_response(json.dumps({"error": str(e)}), 500, {"Content-Type": "application/json"})
+    """SAM3 has a single preset — kept for backward compatibility."""
+    return make_response(json.dumps({
+        "status": "success",
+        "preset": "default",
+        "model_size": "sam3",
+        "resolution": 1008,
+        "message": "SAM3 uses a single model configuration.",
+    }), 200, {"Content-Type": "application/json"})
 
 
 def gen_track_with_mask_stream(
