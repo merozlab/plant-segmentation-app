@@ -119,7 +119,33 @@ gunicorn \
     --timeout 60
 ```
 
-Options for the `MODEL_SIZE` argument are "tiny", "small", "base_plus" (default), and "large".
+Options for the `MODEL_SIZE` argument are "tiny", "small", "base_plus", and "large".
+
+### Choosing a SAM 2 model variant (GPU memory)
+
+By default `MODEL_SIZE` is **left unset**, and the backend selects a variant that
+fits the available GPU memory when it starts:
+
+| Total GPU memory | Auto-selected variant |
+| ---------------- | --------------------- |
+| more than 8 GB   | `base_plus`           |
+| ~6–8 GB          | `small`               |
+| less than 6 GB   | `tiny`                |
+| no CUDA GPU (CPU/MPS) | `small`          |
+
+This matters because `base_plus` loads on an 8 GB GPU but can run out of memory
+during temporal mask propagation across a full sequence. On low-memory GPUs the
+lighter `small` and `tiny` variants run within 8 GB.
+
+You can always override the automatic choice:
+
+- **From the interface:** use the **Model Quality** selector on the start screen
+  (Minimal / Fast / Balanced / High Quality) to switch variant, then start a new
+  session.
+- **From the environment:** set `MODEL_SIZE` to one of `tiny`, `small`,
+  `base_plus`, or `large` (as shown in the command above) to pin a specific
+  variant. When `MODEL_SIZE` is set explicitly it takes precedence over the
+  automatic, memory-aware selection.
 
 > [!WARNING]
 > Running the backend service on MPS devices can cause fatal crashes with the Gunicorn worker due to insufficient MPS memory. Try switching to CPU devices by setting the `SAM2_DEMO_FORCE_CPU_DEVICE=1` environment variable.

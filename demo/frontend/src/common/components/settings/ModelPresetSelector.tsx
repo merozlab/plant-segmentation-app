@@ -31,12 +31,24 @@ type PresetInfo = {
 
 type PresetsResponse = Record<string, PresetInfo>;
 
+// Map a backend model size to the preset id that represents it, so the selector
+// can reflect whichever variant the backend auto-selected at startup based on
+// available GPU memory (rather than always showing "Balanced").
+const MODEL_SIZE_TO_PRESET: Record<string, string> = {
+  tiny: 'minimal',
+  small: 'fast',
+  base_plus: 'balanced',
+  large: 'high_quality',
+};
+
 export default function ModelPresetSelector() {
   const [presets, setPresets] = useState<Record<string, PresetInfo>>({});
   const [selectedPreset, setSelectedPreset] = useAtom(selectedPresetAtom);
   const [updateStatus, setUpdateStatus] = useAtom(updateStatusAtom);
   const [loading, setLoading] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
+  // Expanded by default so the available variants are visible on the initial
+  // screen and users on low-VRAM GPUs can easily pick a lighter model.
+  const [isExpanded, setIsExpanded] = useState(true);
   const [, setSelectedResolution] = useAtom(selectedResolutionAtom);
   const setUploadConfirmationModal = useSetAtom(uploadConfirmationModalAtom);
   const inputVideo = useAtomValue(inputVideoAtom);
@@ -56,9 +68,32 @@ export default function ModelPresetSelector() {
     }
   }, [setUpdateStatus]);
 
+  // Sync the selected preset with the model the backend actually loaded. The
+  // backend picks a memory-appropriate default at startup, so the UI must not
+  // assume "balanced" is active.
+  const fetchCurrentModel = useCallback(async () => {
+    try {
+      const response = await fetch(`${INFERENCE_API_ENDPOINT}/model_info`);
+      if (!response.ok) {
+        return;
+      }
+      const data = await response.json();
+      const preset = MODEL_SIZE_TO_PRESET[data.model_size];
+      if (preset) {
+        setSelectedPreset(preset);
+      }
+      if (typeof data.resolution === 'number') {
+        setSelectedResolution(data.resolution);
+      }
+    } catch (error) {
+      console.error('Failed to fetch current model info:', error);
+    }
+  }, [setSelectedPreset, setSelectedResolution]);
+
   useEffect(() => {
     fetchPresets();
-  }, [fetchPresets]);
+    fetchCurrentModel();
+  }, [fetchPresets, fetchCurrentModel]);
 
   const handlePresetChange = useCallback(async (presetId: string) => {
     setSelectedPreset(presetId);

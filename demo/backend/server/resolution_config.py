@@ -12,8 +12,16 @@ import os
 from typing import Dict, List, Tuple, Optional
 
 # Resolution configurations for each model size
-# Only configurations used by the 3 presets: Fast (small@1024), Balanced (base_plus@1536), High Quality (large@2048)
+# Configurations used by the 4 presets: Minimal (tiny@1024), Fast (small@1024),
+# Balanced (base_plus@1536), High Quality (large@2048)
 RESOLUTION_CONFIGS = {
+    "tiny": {
+        "resolutions": [1024],
+        "default_resolution": 1024,
+        "max_resolution": 1024,
+        "memory_multiplier": 2.5,  # Lightest variant, fits low-VRAM GPUs (<6GB)
+        "description": "Lowest memory use, best for GPUs with limited VRAM"
+    },
     "small": {
         "resolutions": [1024],
         "default_resolution": 1024,
@@ -39,6 +47,7 @@ RESOLUTION_CONFIGS = {
 
 # Base memory requirements per frame (in MB) at 1024x1024 resolution
 BASE_MEMORY_REQUIREMENTS = {
+    "tiny": 1.5,
     "small": 2.5,
     "base_plus": 4.0,
     "large": 6.0
@@ -51,6 +60,13 @@ GPU_MEMORY_BASELINE = 2000  # Base GPU memory overhead
 
 # Preset configurations combining model size and resolution
 PRESET_CONFIGS = {
+    "minimal": {
+        "model_size": "tiny",
+        "resolution": 1024,
+        "name": "Minimal (Low VRAM)",
+        "description": "Lowest memory use, runs on GPUs with limited VRAM (e.g. 8GB or less)",
+        "technical_detail": "Tiny model @ 1024px"
+    },
     "fast": {
         "model_size": "small",
         "resolution": 1024,
@@ -164,8 +180,9 @@ def get_max_frames(model_size: str, resolution: int, available_memory_mb: int = 
 
 def get_config_path(model_size: str, resolution: int) -> str:
     """Get the config file path for a given model size and resolution."""
-    # Map model size and resolution to config files for the 3 presets
+    # Map model size and resolution to config files for the 4 presets
     config_map = {
+        ("tiny", 1024): "configs/sam2.1/sam2.1_hiera_t.yaml",
         ("small", 1024): "configs/sam2.1/sam2.1_hiera_s.yaml",
         ("base_plus", 1536): "configs/sam2.1/sam2.1_hiera_b+_1536.yaml",
         ("large", 2048): "configs/sam2.1/sam2.1_hiera_l_2048.yaml",
@@ -175,19 +192,27 @@ def get_config_path(model_size: str, resolution: int) -> str:
     if config_path:
         return config_path
 
-    # Fallback (should not happen with preset system)
-    return "configs/sam2.1/sam2.1_hiera_l_2048.yaml"
+    # Fallback: match on model size at its default resolution before giving up,
+    # so an unexpected resolution never silently loads a different (heavier) model.
+    model_default_config = {
+        "tiny": "configs/sam2.1/sam2.1_hiera_t.yaml",
+        "small": "configs/sam2.1/sam2.1_hiera_s.yaml",
+        "base_plus": "configs/sam2.1/sam2.1_hiera_b+_1536.yaml",
+        "large": "configs/sam2.1/sam2.1_hiera_l_2048.yaml",
+    }
+    return model_default_config.get(model_size, "configs/sam2.1/sam2.1_hiera_b+_1536.yaml")
 
 
 def get_checkpoint_path(model_size: str) -> str:
     """Get checkpoint file path for a model size."""
     checkpoint_map = {
+        "tiny": "sam2.1_hiera_tiny.pt",
         "small": "sam2.1_hiera_small.pt",
         "base_plus": "sam2.1_hiera_base_plus.pt",
         "large": "sam2.1_hiera_large.pt"
     }
 
-    return checkpoint_map.get(model_size, "sam2.1_hiera_large.pt")
+    return checkpoint_map.get(model_size, "sam2.1_hiera_base_plus.pt")
 
 
 def validate_resolution(model_size: str, resolution: int) -> bool:
@@ -253,6 +278,40 @@ def get_preset_config(preset_name: str) -> Optional[Dict]:
 def get_all_presets() -> Dict[str, Dict]:
     """Get all available preset configurations."""
     return PRESET_CONFIGS
+
+
+# --- Memory-aware startup model selection ---
+#
+# base_plus loads on an 8GB GPU but exceeds available memory during temporal mask
+# propagation across a full sequence, so the reviewer's 8GB machine could not
+# complete a run. These thresholds pick a variant that actually fits the GPU at
+# startup instead of always defaulting to base_plus. Total GPU memory is used
+# (not free memory) because the check runs before any video is loaded.
+BASE_PLUS_MIN_GPU_MB = 9000   # base_plus needs more than 8GB (i.e. a 10GB+ card)
+SMALL_MIN_GPU_MB = 6000       # small fits comfortably on ~6-8GB cards
+
+
+def select_model_size_for_memory(total_gpu_memory_mb: Optional[float]) -> str:
+    """
+    Pick a default SAM2 variant that fits the available GPU memory.
+
+    Args:
+        total_gpu_memory_mb: Total memory of the CUDA device in MB, or None when
+            no CUDA GPU is available (CPU / MPS execution).
+
+    Returns:
+        One of "tiny", "small", "base_plus". "large" is never auto-selected; users
+        who want it can still choose it explicitly via the model selector or the
+        MODEL_SIZE environment variable.
+    """
+    if total_gpu_memory_mb is None:
+        # No CUDA GPU detected (CPU or MPS). Stay conservative so a run can complete.
+        return "small"
+    if total_gpu_memory_mb >= BASE_PLUS_MIN_GPU_MB:
+        return "base_plus"
+    if total_gpu_memory_mb >= SMALL_MIN_GPU_MB:
+        return "small"
+    return "tiny"
 
 
 # --- Chunked video processing configuration ---
