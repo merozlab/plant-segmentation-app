@@ -32,7 +32,11 @@ services:
       - /mnt/c/Users/Public/sap_upload:/data/local_folders:rw
     environment:
       - SERVER_ENVIRONMENT=DEV
-      - MODEL_SIZE=base_plus
+      # MODEL_SIZE is left unset so the backend auto-selects a SAM2 variant that
+      # fits the available GPU memory at startup (tiny/small on low-VRAM GPUs,
+      # base_plus on >8GB). Set it explicitly (tiny|small|base_plus|large) to
+      # force a specific variant, or override it from the model selector in the UI.
+      # - MODEL_SIZE=base_plus
       - GUNICORN_WORKERS=1
       # Inference API needs to have at least 2 threads to handle an incoming
       # parallel cancel propagation request

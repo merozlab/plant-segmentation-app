@@ -13,8 +13,56 @@ APP_ROOT = os.getenv("APP_ROOT", "/opt/sam2")
 
 API_URL = os.getenv("API_URL", "http://localhost:7263")
 
-MODEL_SIZE = os.getenv("MODEL_SIZE", "base_plus")  # Default to base_plus for good balance of speed and accuracy
-MODEL_RESOLUTION = int(os.getenv("MODEL_RESOLUTION", "1536")) if os.getenv("MODEL_RESOLUTION") else 1536  # Default to 1536px for base_plus (balanced preset)
+def _detect_total_gpu_memory_mb():
+    """Return total CUDA GPU memory in MB, or None if no CUDA GPU is available.
+
+    Kept defensive so a missing/broken torch install never prevents the backend
+    from booting; in that case we fall back to the conservative default.
+    """
+    if os.environ.get("SAM2_DEMO_FORCE_CPU_DEVICE", "0") == "1":
+        return None
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            return torch.cuda.get_device_properties(0).total_memory / (1024 ** 2)
+    except Exception as e:  # pragma: no cover - defensive
+        logger.warning(f"Could not detect GPU memory for startup model selection: {e}")
+    return None
+
+
+# Startup model selection.
+#
+# If MODEL_SIZE is set explicitly (env var), honor it as an override. Otherwise
+# pick a variant that fits the available GPU memory: base_plus loads on an 8GB
+# GPU but runs out of memory during temporal propagation across a full sequence,
+# so low-memory GPUs default to the lighter small/tiny variants that can finish a
+# run. Users can still override this from the model selector in the interface.
+_MODEL_SIZE_ENV = os.getenv("MODEL_SIZE")
+if _MODEL_SIZE_ENV:
+    MODEL_SIZE = _MODEL_SIZE_ENV
+    logger.info(f"MODEL_SIZE set explicitly via environment: {MODEL_SIZE}")
+else:
+    from resolution_config import select_model_size_for_memory
+
+    _total_gpu_mb = _detect_total_gpu_memory_mb()
+    MODEL_SIZE = select_model_size_for_memory(_total_gpu_mb)
+    if _total_gpu_mb is not None:
+        logger.info(
+            f"MODEL_SIZE auto-selected as '{MODEL_SIZE}' for {_total_gpu_mb:.0f} MB GPU"
+        )
+    else:
+        logger.info(
+            f"MODEL_SIZE auto-selected as '{MODEL_SIZE}' (no CUDA GPU detected)"
+        )
+
+# Resolution follows the selected model's default unless explicitly overridden.
+if os.getenv("MODEL_RESOLUTION"):
+    MODEL_RESOLUTION = int(os.getenv("MODEL_RESOLUTION"))
+else:
+    from resolution_config import get_default_resolution
+
+    MODEL_RESOLUTION = get_default_resolution(MODEL_SIZE)
 
 # Feature flags
 # Set to "true" for local development, "false" for production

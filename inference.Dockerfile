@@ -1,6 +1,8 @@
 ARG BASE_IMAGE=pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime
 
-ARG MODEL_SIZE=base_plus
+# Empty by default so the backend auto-selects a memory-appropriate SAM2 variant
+# at startup. Pass --build-arg MODEL_SIZE=<tiny|small|base_plus|large> to pin one.
+ARG MODEL_SIZE=
 
 FROM ${BASE_IMAGE}
 
