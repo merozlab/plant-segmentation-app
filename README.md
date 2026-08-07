@@ -20,76 +20,26 @@ Docker, and are meant for developers; you do not need them to install or use SAP
 
 ## Before you start: can your computer run SAP?
 
-Please read this section first. SAP runs the SAM2 neural network on your own machine, and
-that needs specific hardware. Checking now takes two minutes and saves you from installing
-everything only to find your computer cannot run it.
+SAP runs the SAM2 neural network on your own machine, so the hardware matters:
 
-### You need an NVIDIA GPU
-
-The single most important requirement is an **NVIDIA graphics card (GPU)**. SAP can
-technically run on the processor (CPU) alone, but segmenting a time-series is then so slow
-that it is not practical for real work. Apple Silicon (M1/M2/M3) Macs and computers with
-only Intel or AMD integrated graphics are **not** suitable for the standard installation
-(see the macOS note below).
-
-If you do not have a machine with an NVIDIA GPU, you can still install SAP in CPU mode to
-try it out and work with short clips (see the macOS / no-GPU section under
-[Installation](#installation)). For real time-series work, though, the realistic options
-are a lab workstation with an NVIDIA GPU or a rented cloud GPU machine.
-
-### How much GPU memory (VRAM) do you have?
-
-VRAM is the memory on the graphics card itself, separate from your computer's normal RAM.
-It decides which quality setting you can use. On Linux or Windows you can check it by
-running `nvidia-smi` in a terminal and reading the total memory figure, or by looking up
-your card's model online.
-
-| Your GPU memory (VRAM) | Preset SAP starts on | What it runs |
-| --- | --- | --- |
-| Less than 6 GB | Minimal (Low VRAM) | Tiny model at 1024 px |
-| 6 to 8 GB | Fast | Small model at 1024 px |
-| More than 8 GB | Balanced | Base Plus model at 1536 px |
-| 16 GB or more | Balanced (switch to High Quality by hand for the Large model at 2048 px) | Base Plus model at 1536 px |
-
-**You do not have to set this yourself.** SAP measures the available GPU memory when it
-starts and picks a model that fits, following the table above. The reason it matters is
-that the Base Plus model loads on an 8 GB card and the interface opens normally, but it
-then runs out of memory partway through tracking a full sequence, which looks like a crash
-rather than a memory problem.
-
-You can still override the automatic choice at any time from the interface, and on a 16 GB
-card it is worth moving up to High Quality by hand, since SAP will not select it for you
-(see [Choosing the right model for your GPU](#choosing-the-right-model-for-your-gpu)).
-
-### The rest of the checklist
-
-- An **NVIDIA GPU** with up-to-date drivers, as above.
-- **Operating system**: Linux (Ubuntu recommended) or Windows 10/11. macOS is experimental,
-  see the note below.
-- **Disk space**: about 15 GB free. The first install downloads roughly 4 GB for the CUDA
-  image plus about 1.5 GB of model files, and uses around 12 to 15 GB on disk once
-  everything is built. This is a one-time cost; later runs reuse what is already there.
-- **Internet**: needed for the first install only. After that SAP runs offline.
-
----
-
-## Why SAP uses Docker
-
-SAP ships as a Docker container. Docker packages SAP together with the exact versions of
-Python, PyTorch, and CUDA it needs, so the same setup runs identically on Linux and
-Windows without you installing or matching any of those pieces yourself. Mismatched Python
-and CUDA versions are the usual reason scientific software fails to install, and Docker
-removes that whole class of problem. The trade-off is that you install Docker once, which
-the steps below walk through.
+- **An NVIDIA GPU with up-to-date drivers.** This is the one hard requirement, and 8 GB of
+  memory or more is comfortable. You do not need to look up how much you have: SAP measures
+  it at startup and loads a model that fits. Apple Silicon Macs and machines with only Intel
+  or AMD integrated graphics cannot run the standard installation, though there is an
+  experimental CPU mode below for trying SAP out on short clips.
+- **Linux (Ubuntu recommended) or Windows 10/11.** macOS is experimental.
+- **About 15 GB of free disk space.** Downloaded once on the first install, reused after.
+- **An internet connection for the first install only.** After that SAP runs offline.
 
 ---
 
 ## Installation
 
-The process is: install Docker Desktop (a normal application with a window you click
-through), get the SAP code, then start SAP once. After that first launch you start, stop,
-and open SAP entirely from the Docker Desktop window, without typing commands again. Pick
-your operating system below.
+SAP ships as a Docker container, which bundles the exact Python, PyTorch, and CUDA versions
+it needs so that you never have to install or match those yourself. There are three steps:
+install Docker Desktop, download the SAP code, and run one command once. After that you
+start, stop, and open SAP entirely from the Docker Desktop window, without typing commands
+again. Pick your operating system below.
 
 ![The SAP interface running in the browser, with a plant loaded and ready to segment](docs/img/sap-start-screen.png)
 
@@ -142,14 +92,6 @@ cd plant-segmentation-app
    - Docker Engine: <https://docs.docker.com/engine/install/ubuntu/>
    - NVIDIA Container Toolkit: <https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html>
 
-   Confirm Docker can see the GPU:
-
-   ```bash
-   docker run --rm --gpus all nvidia/cuda:12.4.0-base-ubuntu22.04 nvidia-smi
-   ```
-
-   If this prints the same GPU table as step 1, you are ready.
-
 3. **Get the code** (see the expandable section above) and open a terminal in the project
    folder.
 
@@ -175,30 +117,22 @@ described in [Starting, stopping, and opening SAP from Docker Desktop](#starting
 
 <br/>
 
-On Windows, SAP runs inside the Windows Subsystem for Linux (WSL), which Docker uses
-automatically. You do not need to use WSL directly.
+On Windows, SAP runs inside the Windows Subsystem for Linux (WSL). Docker sets this up and
+uses it for you; you never need to open WSL yourself.
 
-1. **Install WSL** by opening PowerShell as administrator and running:
-
-   ```powershell
-   wsl --install
-   ```
-
-   Restart your computer when prompted. See
-   <https://learn.microsoft.com/en-us/windows/wsl/install> for details.
-
-2. **Install Docker Desktop** from <https://www.docker.com/products/docker-desktop/>, and
-   during setup keep the WSL 2 backend option enabled. After it starts, open its settings
-   and make sure GPU support is on (Docker Desktop enables NVIDIA GPU access through WSL
-   automatically on supported drivers).
-
-3. **Update your NVIDIA driver** to the latest version from
+1. **Update your NVIDIA driver** to the latest version from
    <https://www.nvidia.com/Download/index.aspx>. The driver must be installed on Windows
    itself, not inside WSL.
 
-4. **Get the code** (see the expandable section above).
+2. **Install Docker Desktop** from <https://www.docker.com/products/docker-desktop/>,
+   keeping the WSL 2 backend option enabled during setup. The installer enables WSL for you,
+   and GPU access works automatically on supported drivers. If it reports that WSL is
+   missing or out of date, open PowerShell as administrator, run `wsl --install`, restart,
+   and start Docker Desktop again.
 
-5. **Start SAP once.** This first launch builds SAP and is the only step that uses a typed
+3. **Get the code** (see the expandable section above).
+
+4. **Start SAP once.** This first launch builds SAP and is the only step that uses a typed
    command. Open the unzipped project folder in File Explorer, right-click an empty area
    inside it, and choose **Open in Terminal**.
 
@@ -310,10 +244,23 @@ SAP offers four quality presets, each a combination of model size and image reso
 - **Balanced (Recommended)**: Base Plus model at 1536 px. Needs more than 8 GB.
 - **High Quality**: Large model at 2048 px. Needs 16 GB or more.
 
-SAP picks one of these for you at startup based on your GPU memory, so in most cases you
-can leave this alone. To change it, open the **Model Quality** selector on the start screen
-before you begin segmenting and pick another preset, then start a new session. Switching
-after tracking has begun does not affect the run already in progress.
+**SAP picks one of these for you at startup**, based on how much GPU memory it finds, so in
+most cases you can leave this alone:
+
+| Your GPU memory | SAP starts on |
+| --- | --- |
+| Less than 6 GB | Minimal (Low VRAM) |
+| 6 to 8 GB | Fast |
+| More than 8 GB | Balanced |
+
+This matters because the Base Plus model loads happily on an 8 GB card and the interface
+opens as normal, but then runs out of memory partway through tracking a sequence, which
+looks like a crash rather than a memory problem. Letting SAP choose avoids that.
+
+To change the preset, open the **Model Quality** selector on the start screen before you
+begin segmenting, pick another, and start a new session. Switching does not affect a run
+already in progress. On a 16 GB card it is worth moving up to High Quality by hand, since
+SAP will not select it for you.
 
 ![The Model Quality preset selector in SAP](docs/img/model-quality-selector.png)
 
@@ -321,20 +268,6 @@ To pin a variant permanently instead of letting SAP choose, edit `docker-compose
 uncomment the `MODEL_SIZE` line under the `inference` service, setting it to `tiny`,
 `small`, `base_plus`, or `large`. An explicit `MODEL_SIZE` overrides the automatic,
 memory-aware selection. Then run `docker compose up --build` again.
-
-### Matching the CUDA image to your GPU (optional)
-
-The Docker image ships with a default PyTorch and CUDA build that works on most modern
-NVIDIA GPUs. If SAP fails to start with a CUDA or driver error, you can pick a build that
-matches your card before installing:
-
-```bash
-python install_pytorch.py --update      # auto-detect and update the Dockerfile
-python install_pytorch.py --list        # list available CUDA/PyTorch images
-python install_pytorch.py --force cuda12.8 --update   # force a specific CUDA version
-```
-
-Then run `docker compose up --build` again.
 
 ---
 
@@ -356,6 +289,11 @@ Then run `docker compose up --build` again.
 - **The build fails partway through downloading the model checkpoints**: the download was
   interrupted. Run the same `docker compose up --build` command again; completed steps are
   cached, so it resumes rather than starting over.
+- **SAP fails to start with a CUDA or driver error**: the image ships with a PyTorch and
+  CUDA build that suits most modern NVIDIA GPUs, but you can match it to your card by
+  running `python install_pytorch.py --update` in the project folder and then
+  `docker compose up --build` again. Use `--list` to see the available builds, or
+  `--force cuda12.8 --update` to choose one yourself.
 - **Deeper installation problems, or building SAP without Docker**: see
   [`INSTALL.md`](./INSTALL.md) for the native installation and a list of common CUDA build
   errors.
