@@ -1,4 +1,10 @@
-# SAM 2 Demo
+# SAM 2 Demo (developer reference — not the SAP install guide)
+
+> **To install and run SAP, start at the [main README](../README.md).** It walks through
+> the whole process for Linux, Windows, and macOS, with screenshots. This file is the
+> upstream SAM 2 demo documentation, kept for developers who want to run the frontend and
+> backend directly rather than through Docker. Following the instructions here will not
+> give you a working SAP install.
 
 Welcome to the SAM 2 Demo! This project consists of a frontend built with React TypeScript and Vite and a backend service using Python Flask and Strawberry GraphQL. Both components can be run in Docker containers or locally on MPS (Metal Performance Shaders) or CPU. However, running the backend service on MPS or CPU devices may result in significantly slower performance (FPS).
 
