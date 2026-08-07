@@ -149,7 +149,8 @@ export default function DefaultVideoGalleryModalTrigger() {
           </button>
         </div>
         <div className="text-xs opacity-60">
-          Folders from C:/Users/Public/sap_upload directory
+          Folders from the sap_upload directory (C:/Users/Public/sap_upload on
+          Windows; see the README for other systems)
         </div>
       </div>
     </div>

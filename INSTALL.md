@@ -1,4 +1,10 @@
-## Installation
+## Installation (native SAM 2 build — not the SAP install guide)
+
+> **To install and run SAP, start at the [main README](./README.md).** It walks through the
+> whole process for Linux, Windows, and macOS, with screenshots, and needs nothing but
+> Docker. This file is the upstream SAM 2 documentation for building the model natively
+> (pip, CUDA toolkit, compiling extensions). You only need it if you are developing SAP
+> itself or cannot use Docker.
 
 ### Requirements
 

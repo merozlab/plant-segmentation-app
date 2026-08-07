@@ -1,0 +1,100 @@
+# CPU-only configuration for SAP.
+#
+# Use this when you do NOT have an NVIDIA GPU, for example on a Mac or a laptop
+# with only integrated graphics. It is a self-contained copy of docker-compose.yaml
+# with the NVIDIA GPU requirement removed and SAM2 forced onto the CPU.
+#
+# Run SAP in CPU mode with:
+#   docker compose -f docker-compose.cpu.yaml up --build
+#
+# CPU segmentation is much slower than on a GPU. This path is meant for trying SAP
+# out and working with short clips, not for large time-series experiments.
+#
+# Keep this file in sync with docker-compose.yaml; the only intended differences
+# are the missing `deploy` block, the added SAM2_DEMO_FORCE_CPU_DEVICE variable on
+# the inference service, and the local-folder mount. docker-compose.yaml mounts the
+# WSL path /mnt/c/Users/Public/sap_upload, which does not exist on macOS or Linux,
+# and which Docker Desktop for Mac refuses to share ("mounts denied"). Here it is a
+# `sap_upload` folder next to this file, created on first run.
+
+services:
+  cleanup:
+    image: alpine:latest
+    volumes:
+      - ./demo/data/uploads:/uploads
+    command: >
+      sh -c "
+        echo 'Starting uploads directory cleanup...' &&
+        find /uploads -type f ! -name '.gitkeep' -delete &&
+        find /uploads -type d ! -path '/uploads' -exec rm -rf {} + 2>/dev/null || true &&
+        echo 'Uploads directory cleaned (keeping .gitkeep)' &&
+        echo 'Cleanup completed'
+      "
+
+  frontend:
+    image: sam2/frontend
+    build:
+      context: ./demo/frontend
+      dockerfile: frontend.Dockerfile
+    ports:
+      - 7262:80
+
+  inference:
+    image: sam2/inference
+    build:
+      context: .
+      dockerfile: inference.Dockerfile
+    ports:
+      - 7263:5000
+    volumes:
+      - ./demo/data/:/data/:rw
+      - ./sap_upload:/data/local_folders:rw
+    environment:
+      - SERVER_ENVIRONMENT=DEV
+      # MODEL_SIZE is left unset so the backend auto-selects a SAM2 variant. With no
+      # CUDA GPU present it settles on `small`. Set it explicitly
+      # (tiny|small|base_plus|large) to force a specific variant, or override it from
+      # the model selector in the UI.
+      # - MODEL_SIZE=base_plus
+      - GUNICORN_WORKERS=1
+      # Inference API needs to have at least 2 threads to handle an incoming
+      # parallel cancel propagation request
+      - GUNICORN_THREADS=2
+      - GUNICORN_PORT=5000
+      - API_URL=http://localhost:7263
+      - VIDEO_API_URL=http://video:5000
+      - DEFAULT_VIDEO_PATH=gallery/xavier.mp4
+      # Force SAM2 onto the CPU. Inside Docker the Apple GPU (MPS) is not
+      # reachable, so CPU is the only option here.
+      - SAM2_DEMO_FORCE_CPU_DEVICE=1
+
+  video:
+    image: sam2/video
+    # Force x86_64 even on Apple Silicon. This service installs eva-decord, which
+    # ships a single Linux wheel (manylinux2010_x86_64) and no source distribution,
+    # so the build fails outright on arm64. python:3.10-slim is multi-arch, so
+    # without this pin Docker picks arm64 on an M-series Mac and pip finds nothing.
+    # The inference service needs no pin: its PyTorch/CUDA base is amd64-only.
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: video.Dockerfile
+    ports:
+      - 7264:5000
+    volumes:
+      - ./demo/data/:/data/:rw
+      - ./sap_upload:/data/local_folders:rw
+    environment:
+      - SERVER_ENVIRONMENT=PROD
+      - FLASK_APP=video_app
+      - FLASK_DEBUG=0
+      - API_URL=http://localhost:7264
+      - INFERENCE_API_URL=http://inference:5000
+      # ffmpeg/video encode settings
+      - FFMPEG_NUM_THREADS=4
+      - VIDEO_ENCODE_CODEC=libx264
+      - VIDEO_ENCODE_CRF=23
+      - VIDEO_ENCODE_FPS=24
+      - VIDEO_ENCODE_MAX_WIDTH=2048
+      - VIDEO_ENCODE_MAX_HEIGHT=2048
+      - VIDEO_ENCODE_VERBOSE=False
