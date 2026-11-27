@@ -25,3 +25,8 @@ demo/backend/server/test.ipynb
 venv/**
 venv/bin/*
 venv/lib/*
+
+.env
+.cache/
+*.mp4
+checkpoints/
