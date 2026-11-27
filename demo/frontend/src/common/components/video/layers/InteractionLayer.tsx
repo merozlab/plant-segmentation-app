@@ -30,13 +30,20 @@ const styles = stylex.create({
     right: 0,
     bottom: 0,
   },
+  // Loading cursor shown while a point click is waiting on the server.
+  pending: {
+    cursor: 'wait',
+  },
 });
 
 type Props = {
   onPoint: (point: SegmentationPoint) => void;
+  // While true, the previous click is still being processed by the server;
+  // show a loading cursor.
+  isPending?: boolean;
 };
 
-export default function InteractionLayer({ onPoint }: Props) {
+export default function InteractionLayer({ onPoint, isPending = false }: Props) {
   const video = useVideo();
   // Use labelType to swap positive and negative points. The most important use
   // case is the switch between positive and negative label for left mouse
@@ -82,7 +89,7 @@ export default function InteractionLayer({ onPoint }: Props) {
 
   return (
     <div
-      {...stylex.props(styles.container)}
+      {...stylex.props(styles.container, isPending && styles.pending)}
       onClick={(event) => handleClick(event)}
       onContextMenu={event => {
         event.preventDefault();

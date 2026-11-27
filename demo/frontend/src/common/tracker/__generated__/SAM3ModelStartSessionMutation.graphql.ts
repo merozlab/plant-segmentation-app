@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<48ee5db240b8093e9e53bf0329c8bab7>>
+ * @generated SignedSource<<4916521f3a906d291b958c14bb38a10e>>
  * @lightSyntaxTransform
  * @nogrep
  */
@@ -9,20 +9,20 @@
 // @ts-nocheck
 
 import { ConcreteRequest, Mutation } from 'relay-runtime';
-export type CloseSessionInput = {
-  sessionId: string;
+export type StartSessionInput = {
+  path: string;
 };
-export type SAM2ModelCloseSessionMutation$variables = {
-  input: CloseSessionInput;
+export type SAM3ModelStartSessionMutation$variables = {
+  input: StartSessionInput;
 };
-export type SAM2ModelCloseSessionMutation$data = {
-  readonly closeSession: {
-    readonly success: boolean;
+export type SAM3ModelStartSessionMutation$data = {
+  readonly startSession: {
+    readonly sessionId: string;
   };
 };
-export type SAM2ModelCloseSessionMutation = {
-  response: SAM2ModelCloseSessionMutation$data;
-  variables: SAM2ModelCloseSessionMutation$variables;
+export type SAM3ModelStartSessionMutation = {
+  response: SAM3ModelStartSessionMutation$data;
+  variables: SAM3ModelStartSessionMutation$variables;
 };
 
 const node: ConcreteRequest = (function(){
@@ -43,16 +43,16 @@ v1 = [
         "variableName": "input"
       }
     ],
-    "concreteType": "CloseSession",
+    "concreteType": "StartSession",
     "kind": "LinkedField",
-    "name": "closeSession",
+    "name": "startSession",
     "plural": false,
     "selections": [
       {
         "alias": null,
         "args": null,
         "kind": "ScalarField",
-        "name": "success",
+        "name": "sessionId",
         "storageKey": null
       }
     ],
@@ -64,7 +64,7 @@ return {
     "argumentDefinitions": (v0/*: any*/),
     "kind": "Fragment",
     "metadata": null,
-    "name": "SAM2ModelCloseSessionMutation",
+    "name": "SAM3ModelStartSessionMutation",
     "selections": (v1/*: any*/),
     "type": "Mutation",
     "abstractKey": null
@@ -73,20 +73,20 @@ return {
   "operation": {
     "argumentDefinitions": (v0/*: any*/),
     "kind": "Operation",
-    "name": "SAM2ModelCloseSessionMutation",
+    "name": "SAM3ModelStartSessionMutation",
     "selections": (v1/*: any*/)
   },
   "params": {
-    "cacheID": "aa7177838c16536b397bfee2d15a94ee",
+    "cacheID": "cce0888769114c3deeac86de8ece05b5",
     "id": null,
     "metadata": {},
-    "name": "SAM2ModelCloseSessionMutation",
+    "name": "SAM3ModelStartSessionMutation",
     "operationKind": "mutation",
-    "text": "mutation SAM2ModelCloseSessionMutation(\n  $input: CloseSessionInput!\n) {\n  closeSession(input: $input) {\n    success\n  }\n}\n"
+    "text": "mutation SAM3ModelStartSessionMutation(\n  $input: StartSessionInput!\n) {\n  startSession(input: $input) {\n    sessionId\n  }\n}\n"
   }
 };
 })();
 
-(node as any).hash = "6e1008de944562dc1922cd3f9cc40f10";
+(node as any).hash = "3a4626af2ac77d05dedbf06ec546facc";
 
 export default node;

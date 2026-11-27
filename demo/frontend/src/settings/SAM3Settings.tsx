@@ -17,7 +17,7 @@ import {INFERENCE_API_ENDPOINT, VIDEO_API_ENDPOINT} from '@/demo/DemoConfig';
 import ApprovableInput from '@/settings/ApprovableInput';
 import useSettingsContext from '@/settings/useSettingsContext';
 
-export default function SAMVSettings() {
+export default function SAM3Settings() {
   const {settings, dispatch} = useSettingsContext();
 
   return (

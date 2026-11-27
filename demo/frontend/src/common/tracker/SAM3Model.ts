@@ -17,15 +17,15 @@ import {generateThumbnail} from '@/common/components/video/editor/VideoEditorUti
 import VideoWorkerContext from '@/common/components/video/VideoWorkerContext';
 import Logger from '@/common/logger/Logger';
 import {
-  SAM2ModelAddNewPointsMutation,
-  SAM2ModelAddNewPointsMutation$data,
-} from '@/common/tracker/__generated__/SAM2ModelAddNewPointsMutation.graphql';
-import {SAM2ModelCancelPropagateInVideoMutation} from '@/common/tracker/__generated__/SAM2ModelCancelPropagateInVideoMutation.graphql';
-import {SAM2ModelClearPointsInFrameMutation} from '@/common/tracker/__generated__/SAM2ModelClearPointsInFrameMutation.graphql';
-import {SAM2ModelClearPointsInVideoMutation} from '@/common/tracker/__generated__/SAM2ModelClearPointsInVideoMutation.graphql';
-import {SAM2ModelCloseSessionMutation} from '@/common/tracker/__generated__/SAM2ModelCloseSessionMutation.graphql';
-import {SAM2ModelRemoveObjectMutation} from '@/common/tracker/__generated__/SAM2ModelRemoveObjectMutation.graphql';
-import {SAM2ModelStartSessionMutation} from '@/common/tracker/__generated__/SAM2ModelStartSessionMutation.graphql';
+  SAM3ModelAddNewPointsMutation,
+  SAM3ModelAddNewPointsMutation$data,
+} from '@/common/tracker/__generated__/SAM3ModelAddNewPointsMutation.graphql';
+import {SAM3ModelCancelPropagateInVideoMutation} from '@/common/tracker/__generated__/SAM3ModelCancelPropagateInVideoMutation.graphql';
+import {SAM3ModelClearPointsInFrameMutation} from '@/common/tracker/__generated__/SAM3ModelClearPointsInFrameMutation.graphql';
+import {SAM3ModelClearPointsInVideoMutation} from '@/common/tracker/__generated__/SAM3ModelClearPointsInVideoMutation.graphql';
+import {SAM3ModelCloseSessionMutation} from '@/common/tracker/__generated__/SAM3ModelCloseSessionMutation.graphql';
+import {SAM3ModelRemoveObjectMutation} from '@/common/tracker/__generated__/SAM3ModelRemoveObjectMutation.graphql';
+import {SAM3ModelStartSessionMutation} from '@/common/tracker/__generated__/SAM3ModelStartSessionMutation.graphql';
 import {
   BaseTracklet,
   Mask,
@@ -82,7 +82,7 @@ type StreamMasksAbortResult = {
   aborted: boolean;
 };
 
-export class SAM2Model extends Tracker {
+export class SAM3Model extends Tracker {
   private _endpoint: string;
   private _environment: IEnvironment;
 
@@ -123,9 +123,9 @@ export class SAM2Model extends Tracker {
 
     return new Promise(resolve => {
       try {
-        commitMutation<SAM2ModelStartSessionMutation>(this._environment, {
+        commitMutation<SAM3ModelStartSessionMutation>(this._environment, {
           mutation: graphql`
-            mutation SAM2ModelStartSessionMutation($input: StartSessionInput!) {
+            mutation SAM3ModelStartSessionMutation($input: StartSessionInput!) {
               startSession(input: $input) {
                 sessionId
               }
@@ -185,9 +185,9 @@ export class SAM2Model extends Tracker {
       return Promise.resolve();
     }
     return new Promise((resolve, reject) => {
-      commitMutation<SAM2ModelCloseSessionMutation>(this._environment, {
+      commitMutation<SAM3ModelCloseSessionMutation>(this._environment, {
         mutation: graphql`
-          mutation SAM2ModelCloseSessionMutation($input: CloseSessionInput!) {
+          mutation SAM3ModelCloseSessionMutation($input: CloseSessionInput!) {
             closeSession(input: $input) {
               success
             }
@@ -257,9 +257,9 @@ export class SAM2Model extends Tracker {
     );
 
     return new Promise((resolve, reject) => {
-      commitMutation<SAM2ModelRemoveObjectMutation>(this._environment, {
+      commitMutation<SAM3ModelRemoveObjectMutation>(this._environment, {
         mutation: graphql`
-          mutation SAM2ModelRemoveObjectMutation($input: RemoveObjectInput!) {
+          mutation SAM3ModelRemoveObjectMutation($input: RemoveObjectInput!) {
             removeObject(input: $input) {
               frameIndex
               rleMaskList {
@@ -347,9 +347,9 @@ export class SAM2Model extends Tracker {
         p[1] / this._context.height,
       ]);
       const labels = points.map(p => p[2]);
-      commitMutation<SAM2ModelAddNewPointsMutation>(this._environment, {
+      commitMutation<SAM3ModelAddNewPointsMutation>(this._environment, {
         mutation: graphql`
-          mutation SAM2ModelAddNewPointsMutation($input: AddPointsInput!) {
+          mutation SAM3ModelAddNewPointsMutation($input: AddPointsInput!) {
             addPoints(input: $input) {
               frameIndex
               rleMaskList {
@@ -406,9 +406,9 @@ export class SAM2Model extends Tracker {
     this._updateStreamingState('required');
 
     return new Promise((resolve, reject) => {
-      commitMutation<SAM2ModelClearPointsInFrameMutation>(this._environment, {
+      commitMutation<SAM3ModelClearPointsInFrameMutation>(this._environment, {
         mutation: graphql`
-          mutation SAM2ModelClearPointsInFrameMutation(
+          mutation SAM3ModelClearPointsInFrameMutation(
             $input: ClearPointsInFrameInput!
           ) {
             clearPointsInFrame(input: $input) {
@@ -454,9 +454,9 @@ export class SAM2Model extends Tracker {
     this._updateStreamingState('none');
 
     return new Promise(resolve => {
-      commitMutation<SAM2ModelClearPointsInVideoMutation>(this._environment, {
+      commitMutation<SAM3ModelClearPointsInVideoMutation>(this._environment, {
         mutation: graphql`
-          mutation SAM2ModelClearPointsInVideoMutation(
+          mutation SAM3ModelClearPointsInVideoMutation(
             $input: ClearPointsInVideoInput!
           ) {
             clearPointsInVideo(input: $input) {
@@ -597,7 +597,7 @@ export class SAM2Model extends Tracker {
   }
 
   private async _updateTrackletMasks(
-    data: SAM2ModelAddNewPointsMutation$data['addPoints'],
+    data: SAM3ModelAddNewPointsMutation$data['addPoints'],
     updateThumbnails: boolean,
     shouldGoToFrame: boolean = true,
   ) {
@@ -806,11 +806,11 @@ export class SAM2Model extends Tracker {
     invariant(sessionId != null, 'session id cannot be empty');
     return new Promise((resolve, reject) => {
       try {
-        commitMutation<SAM2ModelCancelPropagateInVideoMutation>(
+        commitMutation<SAM3ModelCancelPropagateInVideoMutation>(
           this._environment,
           {
             mutation: graphql`
-              mutation SAM2ModelCancelPropagateInVideoMutation(
+              mutation SAM3ModelCancelPropagateInVideoMutation(
                 $input: CancelPropagateInVideoInput!
               ) {
                 cancelPropagateInVideo(input: $input) {

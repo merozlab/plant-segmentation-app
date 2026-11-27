@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<7330d05db0fe66bbd89190cc665dd8d9>>
+ * @generated SignedSource<<878c9859d82bf8a5a7f146cebdffff8c>>
  * @lightSyntaxTransform
  * @nogrep
  */
@@ -9,16 +9,19 @@
 // @ts-nocheck
 
 import { ConcreteRequest, Mutation } from 'relay-runtime';
-export type ClearPointsInFrameInput = {
+export type AddPointsInput = {
+  clearOldPoints: boolean;
   frameIndex: number;
+  labels: ReadonlyArray<number>;
   objectId: number;
+  points: ReadonlyArray<ReadonlyArray<number>>;
   sessionId: string;
 };
-export type SAM2ModelClearPointsInFrameMutation$variables = {
-  input: ClearPointsInFrameInput;
+export type SAM3ModelAddNewPointsMutation$variables = {
+  input: AddPointsInput;
 };
-export type SAM2ModelClearPointsInFrameMutation$data = {
-  readonly clearPointsInFrame: {
+export type SAM3ModelAddNewPointsMutation$data = {
+  readonly addPoints: {
     readonly frameIndex: number;
     readonly rleMaskList: ReadonlyArray<{
       readonly objectId: number;
@@ -29,9 +32,9 @@ export type SAM2ModelClearPointsInFrameMutation$data = {
     }>;
   };
 };
-export type SAM2ModelClearPointsInFrameMutation = {
-  response: SAM2ModelClearPointsInFrameMutation$data;
-  variables: SAM2ModelClearPointsInFrameMutation$variables;
+export type SAM3ModelAddNewPointsMutation = {
+  response: SAM3ModelAddNewPointsMutation$data;
+  variables: SAM3ModelAddNewPointsMutation$variables;
 };
 
 const node: ConcreteRequest = (function(){
@@ -54,7 +57,7 @@ v1 = [
     ],
     "concreteType": "RLEMaskListOnFrame",
     "kind": "LinkedField",
-    "name": "clearPointsInFrame",
+    "name": "addPoints",
     "plural": false,
     "selections": [
       {
@@ -116,7 +119,7 @@ return {
     "argumentDefinitions": (v0/*: any*/),
     "kind": "Fragment",
     "metadata": null,
-    "name": "SAM2ModelClearPointsInFrameMutation",
+    "name": "SAM3ModelAddNewPointsMutation",
     "selections": (v1/*: any*/),
     "type": "Mutation",
     "abstractKey": null
@@ -125,20 +128,20 @@ return {
   "operation": {
     "argumentDefinitions": (v0/*: any*/),
     "kind": "Operation",
-    "name": "SAM2ModelClearPointsInFrameMutation",
+    "name": "SAM3ModelAddNewPointsMutation",
     "selections": (v1/*: any*/)
   },
   "params": {
-    "cacheID": "b4f20e0205c26d5dc3614935ac73fa3f",
+    "cacheID": "e40f2abb061862a5c7153d1700437d1b",
     "id": null,
     "metadata": {},
-    "name": "SAM2ModelClearPointsInFrameMutation",
+    "name": "SAM3ModelAddNewPointsMutation",
     "operationKind": "mutation",
-    "text": "mutation SAM2ModelClearPointsInFrameMutation(\n  $input: ClearPointsInFrameInput!\n) {\n  clearPointsInFrame(input: $input) {\n    frameIndex\n    rleMaskList {\n      objectId\n      rleMask {\n        counts\n        size\n      }\n    }\n  }\n}\n"
+    "text": "mutation SAM3ModelAddNewPointsMutation(\n  $input: AddPointsInput!\n) {\n  addPoints(input: $input) {\n    frameIndex\n    rleMaskList {\n      objectId\n      rleMask {\n        counts\n        size\n      }\n    }\n  }\n}\n"
   }
 };
 })();
 
-(node as any).hash = "880295870f14839040acf8f191fa1409";
+(node as any).hash = "1ca7c6bdd9498e23bc8e23548db051bc";
 
 export default node;

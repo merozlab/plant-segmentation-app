@@ -53,6 +53,69 @@ from sam3.model_builder import build_sam3_multiplex_video_predictor
 logger = logging.getLogger(__name__)
 
 
+def _install_cpu_connected_components_fallback() -> None:
+    """Force SAM3's connected-components onto the CPU/skimage backend.
+
+    fill_holes_in_mask_scores() (enabled via fill_hole_area/sprinkle_removal_area)
+    calls sam3.perflib.connected_components.connected_components(). On CUDA with
+    no cc_torch built, that dispatches to a Triton kernel which fails to launch
+    on RTX 5090 / consumer Blackwell (SM120) — "Triton Error [CUDA]: invalid
+    argument" from _local_prop_kernel — the same SM120 gap that disables FA3.
+
+    sam3_tracker_utils._get_connected_components_with_padding imports the symbol
+    locally at call time, so replacing the module attribute is enough. We only
+    patch when cc_torch is absent, so if a working GPU backend is ever installed
+    this override silently disengages. Masks here are small and this runs only
+    during hole-filling, so the GPU<->CPU round trip is cheap; counts use
+    np.bincount (the stock CPU impl loops in Python per component).
+    """
+    import sam3.perflib.connected_components as _cc
+
+    if _cc.HAS_CC_TORCH:
+        return  # fast native CUDA backend available; nothing to patch
+
+    # scipy.ndimage.label, not skimage: scikit-image isn't installed in the
+    # runtime image (sam3 lists it only under notebooks/train extras), whereas
+    # scipy is pulled in explicitly for this fallback (see inference.Dockerfile).
+    # generate_binary_structure(2, 2) is 8-connectivity, matching cc_torch and
+    # skimage's default so results don't change versus the GPU path.
+    from scipy.ndimage import label as _label, generate_binary_structure
+
+    _structure = generate_binary_structure(2, 2)
+
+    def _connected_components_cpu_safe(input_tensor):
+        orig_device = input_tensor.device
+        out_shape = input_tensor.shape
+        x = input_tensor
+        if x.dim() == 4 and x.shape[1] == 1:
+            x = x.squeeze(1)
+        assert x.dim() == 3, "Input tensor must be (B, H, W) or (B, 1, H, W)."
+
+        arr = x.detach().to("cpu", torch.uint8).numpy()
+        labels_out = np.empty_like(arr, dtype=np.int32)
+        counts_out = np.empty_like(arr, dtype=np.int32)
+        for b in range(arr.shape[0]):
+            lab, _ = _label(arr[b], structure=_structure)
+            lab = lab.astype(np.int32)
+            sizes = np.bincount(lab.ravel())
+            sizes[0] = 0  # background carries size 0, matching the stock impl
+            labels_out[b] = lab
+            counts_out[b] = sizes[lab]
+
+        labels_t = torch.from_numpy(labels_out).to(orig_device).view(out_shape)
+        counts_t = torch.from_numpy(counts_out).to(orig_device).view(out_shape)
+        return labels_t, counts_t
+
+    _cc.connected_components = _connected_components_cpu_safe
+    logger.info(
+        "patched sam3 connected_components -> CPU/scipy.ndimage (cc_torch absent; "
+        "Triton CC kernel unsupported on this GPU)"
+    )
+
+
+_install_cpu_connected_components_fallback()
+
+
 class InferenceAPI:
 
     def __init__(self) -> None:
@@ -67,7 +130,7 @@ class InferenceAPI:
         self.model_info = get_model_info()
 
         # Select device
-        force_cpu_device = os.environ.get("SAM2_DEMO_FORCE_CPU_DEVICE", "0") == "1"
+        force_cpu_device = os.environ.get("SAM_DEMO_FORCE_CPU_DEVICE", "0") == "1"
         if force_cpu_device:
             logger.info("forcing CPU device for SAM3 demo")
         if torch.cuda.is_available() and not force_cpu_device:
@@ -88,12 +151,59 @@ class InferenceAPI:
         logger.info(f"Initializing SAM 3.1 multiplex (848M params, 1008px)")
         logger.info(f"Checkpoint: {checkpoint_path or 'auto-download from HuggingFace'}")
 
+        # Performance flags (~2x speedup, per SAM3 docs at
+        # sam3/model_builder.py:1265). use_fa3 is disabled: FlashAttention 3
+        # only targets Hopper (H100/H200) and data-center Blackwell (B200/B300).
+        # Consumer Blackwell (SM120, e.g. RTX 5090) is unsupported — enabling it
+        # crashes at the first attention call.
+        # compile=True selects torch.compile's "max-autotune" mode
+        # (sam3/model_builder.py:970) for ~2x faster steady-state inference.
+        # warm_up=False keeps the loading screen fast: instead of paying the
+        # autotune cost in a forward pass at __init__ (which stalls startup
+        # while Inductor benchmarks every matmul/conv kernel), it's deferred to
+        # the first user segmentation request. So the first click hangs once,
+        # then subsequent requests are fast. The Inductor/Triton cache volumes
+        # in docker-compose.yaml persist that work across restarts, so the
+        # stall only happens on the first run (or after a cache invalidation).
         self.predictor = build_sam3_multiplex_video_predictor(
             checkpoint_path=checkpoint_path,
             use_fa3=False,
-            use_rope_real=False,
-            compile=False,
+            use_rope_real=True,
+            compile=True,
+            warm_up=False,
         )
+
+        # Treat every frame that receives a correction click as a conditioning
+        # frame, not just the initial annotation frame. Without this, the
+        # re-propagation flow ("move to frame N, add a correction point,
+        # re-propagate") stores the new point's output in non_cond_frame_outputs,
+        # so far-away frames never attend to it via memory and the correction
+        # has only a local effect. Default in Sam3VideoTrackingMultiplexDemo is
+        # False; the equivalent of SAM2's
+        # `++model.add_all_frames_to_correct_as_cond=true` hydra override.
+        self.predictor.model.tracker.model.add_all_frames_to_correct_as_cond = True
+
+        # Re-enable mask post-processing that the multiplex builder disables.
+        # SAM masks are predicted low-res then upsampled, so they come out with
+        # holes (background specks inside the object) and sprinkles (foreground
+        # specks outside it). The multiplex build path sets the cleanup area to
+        # 0 (model_builder.py:1180,1192), which makes fill_holes_in_mask_scores()
+        # early-return and do nothing — leaving the spotty masks.
+        #
+        # fill_hole_area is the ONLY effective knob: in this sam3 version
+        # fill_holes_in_mask_scores() ignores its sprinkle_removal_area argument
+        # and derives both thresholds from fill_hole_area (sam3_tracker_utils.py:
+        # 400 fills bg holes <= area; :412 removes fg sprinkles <= min(area,
+        # half-mask)). So one value controls both, in video-resolution pixels.
+        # Raising it is safe for sprinkle removal (capped at half the mask, so it
+        # can't eat the object) but risky for hole-filling — too high merges
+        # legitimate gaps, e.g. between leaves. The attr is read at inference
+        # time. Exposed via env so it's tunable through docker-compose.yaml with
+        # a plain restart (no image rebuild); default 100px.
+        self.predictor.model.fill_hole_area = int(
+            os.environ.get("SAM_FILL_HOLE_AREA", "100")
+        )
+
         self.inference_lock = Lock()
 
     def reload_model(self, model_size: str = None, resolution: int = None):
@@ -114,17 +224,19 @@ class InferenceAPI:
         with self.autocast_context(), self.inference_lock:
             session_id = str(uuid.uuid4())
 
-            # Clean up old sessions if we have more than 2 active
-            if len(self.predictor._all_inference_states) > 2:
-                logger.warning(f"[MEMORY DEBUG] Cleaning up old sessions")
-                sessions_to_close = sorted(self.predictor._all_inference_states.keys())[:-2]
-                for old_sid in sessions_to_close:
-                    logger.warning(f"[MEMORY DEBUG] Auto-closing old session: {old_sid}")
-                    self.predictor.close_session(old_sid)
+            # Single-user demo: close all prior sessions before starting a new one.
+            # Each session caches per-frame backbone features (~hundreds of MB to
+            # several GB) which only release when the session is closed.
+            for old_sid in list(self.predictor._all_inference_states.keys()):
+                logger.info(f"auto-closing old session: {old_sid}")
+                self._clear_propagation_caches(old_sid)
+                self.predictor.close_session(old_sid)
+                self.session_states.pop(old_sid, None)
+            self._empty_cache_and_log("auto-close")
 
             offload_video_to_cpu = self.device.type in ["mps", "cuda"]
 
-            logger.warning(f"[MEMORY DEBUG] Before start_session:")
+            logger.info("memory before start_session:")
             self._log_memory_stats()
 
             result = self.predictor.handle_request({
@@ -139,20 +251,45 @@ class InferenceAPI:
             # Store local metadata for cancel support
             self.session_states[session_id] = {"canceled": False}
 
-            logger.warning(f"[MEMORY DEBUG] After start_session:")
+            logger.info("memory after start_session:")
             self._log_memory_stats()
 
             return StartSessionResponse(session_id=session_id)
 
     def close_session(self, request: CloseSessionRequest) -> CloseSessionResponse:
         self.session_states.pop(request.session_id, None)
+        self._clear_propagation_caches(request.session_id)
         result = self.predictor.handle_request({
             "type": "close_session",
             "session_id": request.session_id,
         })
-        if self.device.type == "cuda":
-            torch.cuda.empty_cache()
+        self._empty_cache_and_log("close_session")
         return CloseSessionResponse(success=result.get("is_success", True))
+
+    def _empty_cache_and_log(self, label: str):
+        """Run torch.cuda.empty_cache() and log how much it actually freed.
+
+        If 'reserved' barely drops, PyTorch's caching pool was nearly empty —
+        meaning live tensors still hold the memory and Python refs to them
+        weren't released. If 'allocated' is high after close_session, there's
+        a reference leak somewhere upstream (output dicts still in flight,
+        unconsumed propagation generators, etc.).
+        """
+        if self.device.type != "cuda":
+            return
+        before_alloc = torch.cuda.memory_allocated()
+        before_reserved = torch.cuda.memory_reserved()
+        torch.cuda.empty_cache()
+        after_alloc = torch.cuda.memory_allocated()
+        after_reserved = torch.cuda.memory_reserved()
+        mib = 1024 ** 2
+        logger.info(
+            f"empty_cache@{label}: "
+            f"allocated {before_alloc / mib:.0f} -> {after_alloc / mib:.0f} MiB "
+            f"(Δ {(before_alloc - after_alloc) / mib:.0f}), "
+            f"reserved {before_reserved / mib:.0f} -> {after_reserved / mib:.0f} MiB "
+            f"(Δ {(before_reserved - after_reserved) / mib:.0f})"
+        )
 
     def _save_frame_json(self, session_id: str, response: PropagateDataResponse):
         """Save a frame response as JSON for the maskify endpoint."""
@@ -186,17 +323,20 @@ class InferenceAPI:
         if len(obj_ids) == 0 or len(binary_masks) == 0:
             return []
 
-        # binary_masks shape: (num_objs, H, W)
-        results = []
-        for obj_id, mask in zip(obj_ids, binary_masks):
-            mask_uint8 = np.array(mask, dtype=np.uint8, order="F")
-            rle = encode_masks(mask_uint8)
-            rle["counts"] = rle["counts"].decode()
-            results.append(PropagateDataValue(
+        # binary_masks shape: (num_objs, H, W). pycocotools.encode accepts
+        # a Fortran-contiguous (H, W, N) uint8 array and encodes all masks in
+        # one C call — faster than calling encode per mask.
+        masks_hwn = np.asfortranarray(
+            np.asarray(binary_masks, dtype=np.uint8).transpose(1, 2, 0)
+        )
+        rles = encode_masks(masks_hwn)
+        return [
+            PropagateDataValue(
                 object_id=int(obj_id),
-                mask=Mask(size=rle["size"], counts=rle["counts"]),
-            ))
-        return results
+                mask=Mask(size=rle["size"], counts=rle["counts"].decode()),
+            )
+            for obj_id, rle in zip(obj_ids, rles)
+        ]
 
     def add_points(
         self, request: AddPointsRequest, test: str = ""
@@ -254,13 +394,13 @@ class InferenceAPI:
 
             # Use the underlying tracker for mask operations
             tracker = self.predictor.model.tracker
-            # Find the sam2 inference state for this object
-            sam2_states = inference_state.get("sam2_inference_states", [])
-            if sam2_states:
-                # Use first available state
-                sam2_state = sam2_states[0]
+            # Find the tracker inference state for this object
+            # (SAM3 internally names these "sam2_inference_states")
+            tracker_states = inference_state.get("sam2_inference_states", [])
+            if tracker_states:
+                tracker_state = tracker_states[0]
                 frame_idx, obj_ids, _low_res_masks, video_res_masks = tracker.add_new_mask(
-                    inference_state=sam2_state,
+                    inference_state=tracker_state,
                     frame_idx=frame_idx,
                     obj_id=obj_id,
                     mask=torch.tensor(mask > 0),
@@ -370,10 +510,14 @@ class InferenceAPI:
                     f"propagate in video in session {session_id}: "
                     f"start_frame_idx={start_frame_idx}"
                 )
-                logger.warning(f"[MEMORY DEBUG] Before propagation:")
+                logger.info("memory before propagation:")
                 self._log_memory_stats()
 
-                frame_count = 0
+                # Clear tracker non-conditioning outputs before re-propagation.
+                # Without this, the tracker reuses stale masks from the previous
+                # propagation instead of recomputing with new/modified points.
+                self._clear_tracker_non_cond_outputs(session_id)
+
                 for result in self.predictor.handle_stream_request({
                     "type": "propagate_in_video",
                     "session_id": session_id,
@@ -390,26 +534,6 @@ class InferenceAPI:
                     frame_idx = result["frame_index"]
                     outputs = result["outputs"]
 
-                    # Debug: log first few frames to diagnose empty results
-                    if frame_count < 3:
-                        if outputs is None:
-                            logger.warning(f"[PROPAGATE DEBUG] frame {frame_idx}: outputs is None")
-                        elif isinstance(outputs, dict):
-                            keys = list(outputs.keys())
-                            obj_ids = outputs.get("out_obj_ids")
-                            masks = outputs.get("out_binary_masks")
-                            logger.warning(
-                                f"[PROPAGATE DEBUG] frame {frame_idx}: keys={keys}, "
-                                f"obj_ids={obj_ids if obj_ids is not None else 'MISSING'} "
-                                f"(type={type(obj_ids).__name__ if obj_ids is not None else 'N/A'}, "
-                                f"len={len(obj_ids) if obj_ids is not None else 0}), "
-                                f"masks shape={masks.shape if hasattr(masks, 'shape') else 'NO SHAPE'} "
-                                f"(type={type(masks).__name__ if masks is not None else 'N/A'})"
-                            )
-                        else:
-                            logger.warning(f"[PROPAGATE DEBUG] frame {frame_idx}: outputs type={type(outputs)}")
-                    frame_count += 1
-
                     if outputs is None:
                         continue
 
@@ -419,14 +543,71 @@ class InferenceAPI:
                         results=rle_mask_list,
                     )
 
-            except Exception as e:
-                logger.error(f"[MEMORY DEBUG] Exception during propagation: {type(e).__name__}: {e}")
+            except Exception:
+                logger.exception("propagation failed")
                 self._log_memory_stats()
                 raise
             finally:
-                logger.warning(f"[MEMORY DEBUG] After propagation:")
+                # Free GPU memory: the multiplex model caches per-frame backbone
+                # features and binary masks during propagation. Without cleanup,
+                # 128 frames of cached features can consume >30GB VRAM.
+                self._clear_propagation_caches(session_id)
+                logger.info("memory after propagation:")
                 self._log_memory_stats()
                 logger.info(f"propagation ended in session {session_id}")
+
+    def _clear_tracker_non_cond_outputs(self, session_id: str):
+        """Clear tracker non-conditioning outputs before re-propagation.
+
+        Forces the tracker to recompute all frames using the latest conditioning
+        frames (which include any new/negative points the user added). The SAM3
+        multiplex model doesn't do this automatically, so we do it here.
+        """
+        try:
+            session = self.predictor._all_inference_states.get(session_id)
+            if session is None:
+                return
+            inference_state = session["state"]
+
+            # SAM3 internally names tracker states "sam2_inference_states"
+            for tracker_state in inference_state.get("sam2_inference_states", []):
+                for obj_output in tracker_state.get("output_dict_per_obj", {}).values():
+                    obj_output.get("non_cond_frame_outputs", {}).clear()
+                tracker_state.get("output_dict", {}).get("non_cond_frame_outputs", {}).clear()
+                tracker_state.get("frames_already_tracked", {}).clear()
+        except Exception:
+            # Don't raise — propagation would still produce results, just stale ones.
+            # Surface the traceback so a SAM3 upgrade that renames these keys is visible.
+            logger.exception("error clearing tracker non-cond outputs (re-propagation may show stale masks)")
+
+    def _clear_propagation_caches(self, session_id: str):
+        """Free GPU memory held by per-frame backbone feature caches after propagation.
+
+        The multiplex model caches backbone features (image tensors + multi-scale
+        ViT outputs) for every frame during propagation. On a 128-frame video this
+        can exceed 30GB. We clear only these features — the model's tracking state,
+        cached_frame_outputs, and action_history are preserved so that refinement
+        (negative points, remove object) and re-propagation work correctly.
+        """
+        try:
+            session = self.predictor._all_inference_states.get(session_id)
+            if session is None:
+                return
+            inference_state = session["state"]
+
+            # Clear per-frame backbone feature cache (biggest memory consumer)
+            # Preserve non-frame entries (text features keyed by string, tracking_bounds)
+            feature_cache = inference_state.get("feature_cache", {})
+            cleared = 0
+            for k in list(feature_cache):
+                if isinstance(k, int):
+                    del feature_cache[k]
+                    cleared += 1
+
+            logger.info(f"cleared {cleared} frame feature caches for session {session_id}")
+            self._empty_cache_and_log(f"clear_caches[{cleared}]")
+        except Exception:
+            logger.exception("error clearing propagation caches")
 
     def cancel_propagate_in_video(
         self, request: CancelPropagateInVideoRequest
@@ -440,14 +621,14 @@ class InferenceAPI:
         import psutil
 
         vm = psutil.virtual_memory()
-        logger.warning(f"  System RAM: Total={vm.total / 1024**2:.0f}MB, Available={vm.available / 1024**2:.0f}MB ({vm.percent:.1f}% used)")
+        logger.info(f"  System RAM: Total={vm.total / 1024**2:.0f}MB, Available={vm.available / 1024**2:.0f}MB ({vm.percent:.1f}% used)")
 
         process = psutil.Process(os.getpid())
         process_mem = process.memory_info()
-        logger.warning(f"  Process RSS: {process_mem.rss / 1024**2:.0f}MB")
+        logger.info(f"  Process RSS: {process_mem.rss / 1024**2:.0f}MB")
 
         if torch.cuda.is_available():
-            logger.warning(
+            logger.info(
                 f"  GPU: Allocated={torch.cuda.memory_allocated() / 1024**2:.0f}MB, "
                 f"Reserved={torch.cuda.memory_reserved() / 1024**2:.0f}MB, "
                 f"Free={( torch.cuda.get_device_properties(0).total_memory - torch.cuda.memory_reserved()) / 1024**2:.0f}MB"

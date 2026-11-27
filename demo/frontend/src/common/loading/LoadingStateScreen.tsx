@@ -13,8 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import introVideo from '@/assets/videos/sam2_720px_dark.mp4';
-import introVideoPoster from '@/assets/videos/sam2_video_poster.png';
+import introVideo from '@/assets/videos/plant_720px_dark.mp4';
+import introVideoPoster from '@/assets/videos/plant_video_poster.png';
 import StaticVideoPlayer from '@/common/loading/StaticVideoPlayer';
 import { borderRadius, fontSize, spacing } from '@/theme/tokens.stylex';
 import stylex from '@stylexjs/stylex';

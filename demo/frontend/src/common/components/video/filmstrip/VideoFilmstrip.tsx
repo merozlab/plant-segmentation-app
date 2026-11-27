@@ -18,9 +18,10 @@ import {isPlayingAtom} from '@/demo/atoms';
 import stylex from '@stylexjs/stylex';
 import {useAtomValue, useSetAtom} from 'jotai';
 import {CanvasSpace, Pt} from 'pts';
-import {useCallback, useEffect, useMemo, useRef} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {PtsCanvas, PtsCanvasImperative} from 'react-pts-canvas';
 import {VideoRef} from '../Video';
+import VideoLoadingOverlay from '../VideoLoadingOverlay';
 import {DecodeEvent, FrameUpdateEvent} from '../VideoWorkerBridge';
 import useVideo from '../editor/useVideo';
 import { isFrameExtractionInProgressAtom } from '../../options/useDownloadVideo';
@@ -85,6 +86,12 @@ export default function VideoFilmstrip() {
 
   const fpsRef = useRef<number>(30);
 
+  // Decode progress for the loading overlay. null = not decoding (overlay
+  // hidden); 0..1 = fraction of frames decoded. Thumbnails can't all exist
+  // until decode finishes (the last thumbnail needs the last frame), so we
+  // cover the filmstrip with a loading state until decode is `done`.
+  const [decodeProgress, setDecodeProgress] = useState<number | null>(null);
+
   useEffect(() => {
     function onDecode(event: DecodeEvent) {
       video?.removeEventListener('decode', onDecode);
@@ -93,6 +100,27 @@ export default function VideoFilmstrip() {
     video?.addEventListener('decode', onDecode);
     return () => {
       video?.removeEventListener('decode', onDecode);
+    };
+  }, [video]);
+
+  // Track decode progress to drive the filmstrip loading overlay.
+  useEffect(() => {
+    function onLoadStart() {
+      setDecodeProgress(0);
+    }
+    function onDecodeProgress(event: DecodeEvent) {
+      if (event.done) {
+        setDecodeProgress(null);
+      } else {
+        const total = event.totalFrames || 1;
+        setDecodeProgress(Math.min(1, event.numFrames / total));
+      }
+    }
+    video?.addEventListener('loadstart', onLoadStart);
+    video?.addEventListener('decode', onDecodeProgress);
+    return () => {
+      video?.removeEventListener('loadstart', onLoadStart);
+      video?.removeEventListener('decode', onDecodeProgress);
     };
   }, [video]);
 
@@ -323,6 +351,11 @@ export default function VideoFilmstrip() {
             }}
           />
         </div>
+        {decodeProgress !== null && (
+          <VideoLoadingOverlay
+            label={`Loading frames… ${Math.round(decodeProgress * 100)}%`}
+          />
+        )}
       </div>
     </div>
   );

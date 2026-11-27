@@ -1,16 +1,23 @@
 # syntax=docker/dockerfile:1
-ARG BASE_IMAGE=pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime
+# Torch 2.10.0 is the version sam3 pins in its README and the version the
+# flash-attn-3 cu128 wheel is built against. Older torch (e.g. 2.7) is missing
+# AOT Inductor symbols (aoti_torch_create_device_guard) that FA3 needs.
+ARG BASE_IMAGE=pytorch/pytorch:2.10.0-cuda12.8-cudnn9-runtime
 
 FROM ${BASE_IMAGE}
 
 # Install uv from official image
 COPY --from=ghcr.io/astral-sh/uv:0.11.3 /uv /uvx /bin/
 
-# uv configuration — install into system Python, compile bytecode, use copy mode for cache mounts
-ENV UV_SYSTEM_PYTHON=1 \
-    UV_COMPILE_BYTECODE=1 \
+# uv configuration. pytorch:2.10.0 dropped the /opt/conda layout — Python is
+# now /usr/bin/python3 on a Debian base that's PEP 668 externally-managed, so
+# we install into a venv that inherits torch + CUDA libs from the base image.
+ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
-    UV_PYTHON_DOWNLOADS=never
+    UV_PYTHON_DOWNLOADS=never \
+    VIRTUAL_ENV=/opt/venv \
+    PATH=/opt/venv/bin:$PATH
+RUN uv venv --system-site-packages /opt/venv
 
 # Gunicorn environment variables
 ENV GUNICORN_WORKERS=1 \
@@ -27,12 +34,12 @@ COPY --from=mwader/static-ffmpeg:8.1 /ffprobe /usr/local/bin/
 
 # Install SAM3 from its own pyproject.toml (the sam3 Python package is at sam3/sam3/)
 COPY sam3 ./sam3
-RUN --mount=type=cache,target=/root/.cache/uv \
+RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
     uv pip install ./sam3
 
 # Install demo requirements (our setup.py extras + additional deps)
 COPY setup.py README.md ./
-RUN --mount=type=cache,target=/root/.cache/uv \
+RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
     uv pip install . && \
     uv pip install \
     einops \
@@ -46,7 +53,18 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     eva-decord">=0.6.1" \
     imagesize">=1.4.1" \
     dataclasses-json">=0.6.7" \
-    pycocotools">=2.0.8"
+    pycocotools">=2.0.8" \
+    scipy">=1.11"
+# scipy backs the CPU connected-components fallback in predictor.py. sam3's
+# GPU connected-components paths (cc_torch, Triton CC kernel) don't work on
+# RTX 5090 / SM120, and sam3 only lists scikit-image under its notebooks/train
+# extras, so no labeling backend ships in the runtime image otherwise.
+
+# Note: FlashAttention 3 is NOT installed. FA3 only targets Hopper (H100/H200)
+# and data-center Blackwell (B200/B300). Consumer Blackwell (RTX 5090, SM120)
+# and Ampere are unsupported. If you're on a Hopper/B200 host, add:
+#   RUN uv pip install flash-attn-3 --no-deps --index-url https://download.pytorch.org/whl/cu128
+# and flip use_fa3=True in predictor.py for an additional ~1.3-1.7x speedup.
 
 # Copy backend server files
 RUN mkdir -p ${APP_ROOT}/server

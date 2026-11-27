@@ -141,6 +141,9 @@ export default function DemoVideoEditor({ video: inputVideo }: Props) {
   const isPlaying = useAtomValue(isPlayingAtom);
   const isVideoLoading = useAtomValue(isVideoLoadingAtom);
   const [renderingError, setRenderingError] = useState<ErrorObject | null>(null);
+  // True while a point click is waiting on the server, used to show a loading
+  // cursor over the interaction area (the first click can be slow).
+  const [isPointPending, setIsPointPending] = useState<boolean>(false);
   // const setCenterlinesMap = useSetAtom(centerlinesAtom);
   const { isMobile } = useScreenSize();
   const [tabIndex] = useToolbarTabs();
@@ -232,7 +235,7 @@ export default function DemoVideoEditor({ video: inputVideo }: Props) {
 
     video?.addEventListener('renderingError', onRenderingError);
 
-    video?.initializeTracker('SAM 2', {
+    video?.initializeTracker('SAM 3', {
       inferenceEndpoint: settings.inferenceAPIEndpoint,
     });
 
@@ -269,15 +272,20 @@ export default function DemoVideoEditor({ video: inputVideo }: Props) {
       const tracklet = await video?.createTracklet();
       if (tracklet != null && newPoints.length > 0) {
         setActiveTrackletObjectId(tracklet.id);
-        video?.updatePoints(tracklet.id, [newPoints[newPoints.length - 1]]);
+        await video?.updatePoints(tracklet.id, [
+          newPoints[newPoints.length - 1],
+        ]);
       }
     }
 
-    if (activeTrackletId != null) {
-      video?.updatePoints(activeTrackletId, newPoints);
-    } else {
-      await createActiveTracklet();
-    }
+    // Kick off the server request. Show a loading cursor until it resolves —
+    // the first click is slow (model warm-up / kernel autotune on first use)
+    // and an unchanged cursor makes the app feel frozen.
+    setIsPointPending(true);
+    const request =
+      activeTrackletId != null
+        ? video?.updatePoints(activeTrackletId, newPoints)
+        : createActiveTracklet();
 
     // If propagation has already run and the user is adding/editing points,
     // mark that masks have been edited after propagation
@@ -286,6 +294,12 @@ export default function DemoVideoEditor({ video: inputVideo }: Props) {
     }
 
     enqueueMessage('pointClick');
+
+    try {
+      await request;
+    } finally {
+      setIsPointPending(false);
+    }
   }
 
   async function handleAddPoint(point: SegmentationPoint) {
@@ -383,6 +397,7 @@ export default function DemoVideoEditor({ video: inputVideo }: Props) {
           <InteractionLayer
             key="interaction-layer"
             onPoint={point => handleAddPoint(point)}
+            isPending={isPointPending}
           />
           <PointsLayer
             key="points-layer"

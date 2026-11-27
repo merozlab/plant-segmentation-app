@@ -1,21 +1,19 @@
 # Stage 1: Build Stage
-FROM node:22.9.0 AS build
+FROM oven/bun:1 AS build
 
 WORKDIR /app
 
-# Copy package.json and yarn.lock
-COPY package.json ./
-COPY yarn.lock ./
+# Copy manifest and lockfile
+COPY package.json bun.lock ./
 
-# Install dependencies
-RUN yarn install 
-# --frozen-lockfile
+# Install dependencies (frozen lockfile for reproducible builds)
+RUN bun install --frozen-lockfile
 
 # Copy source code
 COPY . .
 
 # Build the application
-RUN yarn build
+RUN bun run build
 
 # Stage 2: Production Stage
 FROM nginx:latest

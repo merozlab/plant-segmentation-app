@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<90910bae5bb646118174e736434aac56>>
+ * @generated SignedSource<<4afdb2a70748c957d8c7855d015566c6>>
  * @lightSyntaxTransform
  * @nogrep
  */
@@ -9,20 +9,20 @@
 // @ts-nocheck
 
 import { ConcreteRequest, Mutation } from 'relay-runtime';
-export type StartSessionInput = {
-  path: string;
+export type CancelPropagateInVideoInput = {
+  sessionId: string;
 };
-export type SAM2ModelStartSessionMutation$variables = {
-  input: StartSessionInput;
+export type SAM3ModelCancelPropagateInVideoMutation$variables = {
+  input: CancelPropagateInVideoInput;
 };
-export type SAM2ModelStartSessionMutation$data = {
-  readonly startSession: {
-    readonly sessionId: string;
+export type SAM3ModelCancelPropagateInVideoMutation$data = {
+  readonly cancelPropagateInVideo: {
+    readonly success: boolean;
   };
 };
-export type SAM2ModelStartSessionMutation = {
-  response: SAM2ModelStartSessionMutation$data;
-  variables: SAM2ModelStartSessionMutation$variables;
+export type SAM3ModelCancelPropagateInVideoMutation = {
+  response: SAM3ModelCancelPropagateInVideoMutation$data;
+  variables: SAM3ModelCancelPropagateInVideoMutation$variables;
 };
 
 const node: ConcreteRequest = (function(){
@@ -43,16 +43,16 @@ v1 = [
         "variableName": "input"
       }
     ],
-    "concreteType": "StartSession",
+    "concreteType": "CancelPropagateInVideo",
     "kind": "LinkedField",
-    "name": "startSession",
+    "name": "cancelPropagateInVideo",
     "plural": false,
     "selections": [
       {
         "alias": null,
         "args": null,
         "kind": "ScalarField",
-        "name": "sessionId",
+        "name": "success",
         "storageKey": null
       }
     ],
@@ -64,7 +64,7 @@ return {
     "argumentDefinitions": (v0/*: any*/),
     "kind": "Fragment",
     "metadata": null,
-    "name": "SAM2ModelStartSessionMutation",
+    "name": "SAM3ModelCancelPropagateInVideoMutation",
     "selections": (v1/*: any*/),
     "type": "Mutation",
     "abstractKey": null
@@ -73,20 +73,20 @@ return {
   "operation": {
     "argumentDefinitions": (v0/*: any*/),
     "kind": "Operation",
-    "name": "SAM2ModelStartSessionMutation",
+    "name": "SAM3ModelCancelPropagateInVideoMutation",
     "selections": (v1/*: any*/)
   },
   "params": {
-    "cacheID": "2403f5005f5bb3805109874569f2050e",
+    "cacheID": "9e66606b803024d97bfea6088d4ec741",
     "id": null,
     "metadata": {},
-    "name": "SAM2ModelStartSessionMutation",
+    "name": "SAM3ModelCancelPropagateInVideoMutation",
     "operationKind": "mutation",
-    "text": "mutation SAM2ModelStartSessionMutation(\n  $input: StartSessionInput!\n) {\n  startSession(input: $input) {\n    sessionId\n  }\n}\n"
+    "text": "mutation SAM3ModelCancelPropagateInVideoMutation(\n  $input: CancelPropagateInVideoInput!\n) {\n  cancelPropagateInVideo(input: $input) {\n    success\n  }\n}\n"
   }
 };
 })();
 
-(node as any).hash = "5cf0005c7a54fc87c539dd4cbd5fef5d";
+(node as any).hash = "f6a0beaca1c6a13adb35d71cfa1a348a";
 
 export default node;

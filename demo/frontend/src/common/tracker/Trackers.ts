@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import {SAM2Model} from './SAM2Model';
+import {SAM3Model} from './SAM3Model';
 
 export type Headers = {[name: string]: string};
 
@@ -22,9 +22,9 @@ export type TrackerOptions = {
 };
 
 export type Trackers = {
-  'SAM 2': typeof SAM2Model;
+  'SAM 3': typeof SAM3Model;
 };
 
 export const TRACKER_MAPPING: Trackers = {
-  'SAM 2': SAM2Model,
+  'SAM 3': SAM3Model,
 };

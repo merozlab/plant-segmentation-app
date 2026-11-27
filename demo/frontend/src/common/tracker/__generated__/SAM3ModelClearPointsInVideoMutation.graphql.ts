@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<092c43655450b8af706e546837e0a01c>>
+ * @generated SignedSource<<5528cbfa3888fb9ccb0a0f159a02d082>>
  * @lightSyntaxTransform
  * @nogrep
  */
@@ -12,17 +12,17 @@ import { ConcreteRequest, Mutation } from 'relay-runtime';
 export type ClearPointsInVideoInput = {
   sessionId: string;
 };
-export type SAM2ModelClearPointsInVideoMutation$variables = {
+export type SAM3ModelClearPointsInVideoMutation$variables = {
   input: ClearPointsInVideoInput;
 };
-export type SAM2ModelClearPointsInVideoMutation$data = {
+export type SAM3ModelClearPointsInVideoMutation$data = {
   readonly clearPointsInVideo: {
     readonly success: boolean;
   };
 };
-export type SAM2ModelClearPointsInVideoMutation = {
-  response: SAM2ModelClearPointsInVideoMutation$data;
-  variables: SAM2ModelClearPointsInVideoMutation$variables;
+export type SAM3ModelClearPointsInVideoMutation = {
+  response: SAM3ModelClearPointsInVideoMutation$data;
+  variables: SAM3ModelClearPointsInVideoMutation$variables;
 };
 
 const node: ConcreteRequest = (function(){
@@ -64,7 +64,7 @@ return {
     "argumentDefinitions": (v0/*: any*/),
     "kind": "Fragment",
     "metadata": null,
-    "name": "SAM2ModelClearPointsInVideoMutation",
+    "name": "SAM3ModelClearPointsInVideoMutation",
     "selections": (v1/*: any*/),
     "type": "Mutation",
     "abstractKey": null
@@ -73,20 +73,20 @@ return {
   "operation": {
     "argumentDefinitions": (v0/*: any*/),
     "kind": "Operation",
-    "name": "SAM2ModelClearPointsInVideoMutation",
+    "name": "SAM3ModelClearPointsInVideoMutation",
     "selections": (v1/*: any*/)
   },
   "params": {
-    "cacheID": "c23b3d5afca5b235328a562369056527",
+    "cacheID": "476bdd911fd1c7b33787bacb2bbb6937",
     "id": null,
     "metadata": {},
-    "name": "SAM2ModelClearPointsInVideoMutation",
+    "name": "SAM3ModelClearPointsInVideoMutation",
     "operationKind": "mutation",
-    "text": "mutation SAM2ModelClearPointsInVideoMutation(\n  $input: ClearPointsInVideoInput!\n) {\n  clearPointsInVideo(input: $input) {\n    success\n  }\n}\n"
+    "text": "mutation SAM3ModelClearPointsInVideoMutation(\n  $input: ClearPointsInVideoInput!\n) {\n  clearPointsInVideo(input: $input) {\n    success\n  }\n}\n"
   }
 };
 })();
 
-(node as any).hash = "020267989385cb8b8f0e5cdde784d17e";
+(node as any).hash = "33b4a8649bcff7ddf39c2257bf89da1e";
 
 export default node;

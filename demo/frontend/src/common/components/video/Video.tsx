@@ -127,7 +127,10 @@ export type VideoRef = {
   logAnnotations(): void;
   createTracklet(): Promise<BaseTracklet>;
   deleteTracklet(trackletId: number): Promise<void>;
-  updatePoints(trackletId: number, points: SegmentationPoint[]): void;
+  updatePoints(
+    trackletId: number,
+    points: SegmentationPoint[],
+  ): Promise<boolean>;
   clearPointsInVideo(): Promise<boolean>;
   getWorker_ONLY_USE_WITH_CAUTION(): Worker;
 };
@@ -252,8 +255,11 @@ export default forwardRef<VideoRef, Props>(function Video(
       deleteTracklet(trackletId: number): Promise<void> {
         return bridge.deleteTracklet(trackletId);
       },
-      updatePoints(trackletId: number, points: SegmentationPoint[]): void {
-        bridge.updatePoints(trackletId, points);
+      updatePoints(
+        trackletId: number,
+        points: SegmentationPoint[],
+      ): Promise<boolean> {
+        return bridge.updatePoints(trackletId, points);
       },
       clearPointsInVideo(): Promise<boolean> {
         return bridge.clearPointsInVideo();

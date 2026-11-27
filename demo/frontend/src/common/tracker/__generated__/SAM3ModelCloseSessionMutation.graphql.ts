@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<87827cb79ef9276cd5a66026151e937c>>
+ * @generated SignedSource<<960565640fa36c431fdefd4e47eef260>>
  * @lightSyntaxTransform
  * @nogrep
  */
@@ -9,20 +9,20 @@
 // @ts-nocheck
 
 import { ConcreteRequest, Mutation } from 'relay-runtime';
-export type CancelPropagateInVideoInput = {
+export type CloseSessionInput = {
   sessionId: string;
 };
-export type SAM2ModelCancelPropagateInVideoMutation$variables = {
-  input: CancelPropagateInVideoInput;
+export type SAM3ModelCloseSessionMutation$variables = {
+  input: CloseSessionInput;
 };
-export type SAM2ModelCancelPropagateInVideoMutation$data = {
-  readonly cancelPropagateInVideo: {
+export type SAM3ModelCloseSessionMutation$data = {
+  readonly closeSession: {
     readonly success: boolean;
   };
 };
-export type SAM2ModelCancelPropagateInVideoMutation = {
-  response: SAM2ModelCancelPropagateInVideoMutation$data;
-  variables: SAM2ModelCancelPropagateInVideoMutation$variables;
+export type SAM3ModelCloseSessionMutation = {
+  response: SAM3ModelCloseSessionMutation$data;
+  variables: SAM3ModelCloseSessionMutation$variables;
 };
 
 const node: ConcreteRequest = (function(){
@@ -43,9 +43,9 @@ v1 = [
         "variableName": "input"
       }
     ],
-    "concreteType": "CancelPropagateInVideo",
+    "concreteType": "CloseSession",
     "kind": "LinkedField",
-    "name": "cancelPropagateInVideo",
+    "name": "closeSession",
     "plural": false,
     "selections": [
       {
@@ -64,7 +64,7 @@ return {
     "argumentDefinitions": (v0/*: any*/),
     "kind": "Fragment",
     "metadata": null,
-    "name": "SAM2ModelCancelPropagateInVideoMutation",
+    "name": "SAM3ModelCloseSessionMutation",
     "selections": (v1/*: any*/),
     "type": "Mutation",
     "abstractKey": null
@@ -73,20 +73,20 @@ return {
   "operation": {
     "argumentDefinitions": (v0/*: any*/),
     "kind": "Operation",
-    "name": "SAM2ModelCancelPropagateInVideoMutation",
+    "name": "SAM3ModelCloseSessionMutation",
     "selections": (v1/*: any*/)
   },
   "params": {
-    "cacheID": "f00f78f24741d27828f0bd95b0f373c2",
+    "cacheID": "d3289f114cd2eb6ea6407a6baa21377c",
     "id": null,
     "metadata": {},
-    "name": "SAM2ModelCancelPropagateInVideoMutation",
+    "name": "SAM3ModelCloseSessionMutation",
     "operationKind": "mutation",
-    "text": "mutation SAM2ModelCancelPropagateInVideoMutation(\n  $input: CancelPropagateInVideoInput!\n) {\n  cancelPropagateInVideo(input: $input) {\n    success\n  }\n}\n"
+    "text": "mutation SAM3ModelCloseSessionMutation(\n  $input: CloseSessionInput!\n) {\n  closeSession(input: $input) {\n    success\n  }\n}\n"
   }
 };
 })();
 
-(node as any).hash = "1abafecade479ab3c45f9cecf0360285";
+(node as any).hash = "64b0a44bfdb19ef646a778405f6bd043";
 
 export default node;

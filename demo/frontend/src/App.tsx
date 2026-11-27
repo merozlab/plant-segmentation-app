@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import SAM2DemoApp from '@/demo/SAM2DemoApp';
+import SAM3DemoApp from '@/demo/SAM3DemoApp';
 import SettingsContextProvider from '@/settings/SettingsContextProvider';
 import {RouterProvider, createBrowserRouter} from 'react-router-dom';
 
@@ -23,7 +23,7 @@ export default function App() {
       path: '*',
       element: (
         <SettingsContextProvider>
-          <SAM2DemoApp />
+          <SAM3DemoApp />
         </SettingsContextProvider>
       ),
     },

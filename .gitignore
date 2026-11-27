@@ -30,5 +30,10 @@ venv/lib/*
 
 # Large files
 *.mp4
+# ...except the bundled intro animation, which ships with the app
+!demo/frontend/src/assets/videos/plant_720px_dark.mp4
 checkpoints/
 demo/data/
+
+# torch.compile / Triton autotune caches (mounted into the inference container)
+.cache/

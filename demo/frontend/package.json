@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "merge-schemas": "tsx schemas/merge-schemas",
-    "relay": "yarn merge-schemas && relay-compiler",
-    "build": "yarn relay && tsc && vite build",
+    "merge-schemas": "bun schemas/merge-schemas.ts",
+    "relay": "bun run merge-schemas && relay-compiler",
+    "build": "bun run relay && tsc && vite build",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview --open"
   },

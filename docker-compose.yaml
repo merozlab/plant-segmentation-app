@@ -33,6 +33,10 @@ services:
       - ./demo/data/:/data/:rw
       - /mnt/c/Users/Public/sap_upload:/data/local_folders:rw
       - ./checkpoints:/opt/sam3/checkpoints:ro
+      # Persist torch.compile / Triton autotune caches across container
+      # recreations so the ~12s-per-shape autotune cost is paid once.
+      - ./.cache/torch_inductor:/root/.cache/torch/inductor:rw
+      - ./.cache/triton:/root/.cache/triton:rw
     environment:
       - SERVER_ENVIRONMENT=DEV
       - MODEL_SIZE=sam3
@@ -44,6 +48,15 @@ services:
       - API_URL=http://localhost:7263
       - VIDEO_API_URL=http://video:5000
       - DEFAULT_VIDEO_PATH=gallery/xavier.mp4
+      # Mask cleanup aggressiveness, in video-resolution pixels (predictor.py).
+      # Fills holes and removes sprinkles up to this area. Raise to clean more
+      # specks; lower if it starts filling legitimate gaps (e.g. between leaves).
+      # Changing this only needs `docker compose up -d inference` (no rebuild).
+      - SAM_FILL_HOLE_AREA=100
+      # Pin Inductor's cache dir — defaults to /tmp/torchinductor_<user>
+      # which isn't where the volume is mounted.
+      - TORCHINDUCTOR_CACHE_DIR=/root/.cache/torch/inductor
+      - TRITON_CACHE_DIR=/root/.cache/triton
     deploy:
       resources:
         reservations:
